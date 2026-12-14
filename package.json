@@ -38,6 +38,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/**/*.test.ts\"",
+    "evals": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON evals/run-evals.ts",
     "api": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-server.ts",
     "catalog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/generate-catalog.ts"
   },
