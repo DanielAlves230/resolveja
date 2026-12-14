@@ -1,6 +1,6 @@
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 
-export type Tab = 'home' | 'orders' | 'work';
+export type Tab = 'home' | 'assistant' | 'orders' | 'work';
 
 export type RootStackParamList = {
   Login: { notice?: string } | undefined;

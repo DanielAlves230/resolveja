@@ -4,6 +4,8 @@ import { icons, TabBar, TabItem } from '../components';
 import { useLocal } from '../local';
 import { colors } from '../theme';
 import type { ScreenProps, Tab } from '../navigation';
+import { chatAvailable } from '../chat';
+import { AssistantTab } from './AssistantTab';
 import { HomeTab } from './HomeTab';
 import { OrdersTab } from './OrdersTab';
 import { WorkTab } from './WorkTab';
@@ -21,6 +23,8 @@ export default function MainScreen({ navigation, route }: ScreenProps<'Home'>) {
 
   const items: TabItem<Tab>[] = [
     { key: 'home', label: 'Início', icon: icons.home },
+    // O assistente só aparece com o backend configurado (Supabase ou servidor local).
+    ...(chatAvailable ? [{ key: 'assistant' as const, label: 'Assistente', icon: icons.sparkle }] : []),
     { key: 'orders', label: 'Pedidos', icon: icons.orders, dot: myOrders.some((o) => o.step >= 4 && !o.reviewId) },
     { key: 'work', label: 'Meu trabalho', icon: icons.work },
   ];
@@ -30,6 +34,7 @@ export default function MainScreen({ navigation, route }: ScreenProps<'Home'>) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.concrete }}>
       <View style={pane('home')}><HomeTab navigation={navigation} openTab={setTab} /></View>
+      {chatAvailable && <View style={pane('assistant')}><AssistantTab navigation={navigation} /></View>}
       <View style={pane('orders')}><OrdersTab navigation={navigation} openTab={setTab} /></View>
       <View style={pane('work')}><WorkTab navigation={navigation} /></View>
       <TabBar items={items} value={tab} onChange={setTab} />

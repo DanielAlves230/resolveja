@@ -3,7 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Avatar, Button, Icon, icons, panel, Rating, text } from '../components';
 import { brl, categories, km } from '../data';
 import { useLocal } from '../local';
-import { requestTriage, TriageError, urgencyLabel, type TriageResponse, type Urgency } from '../triage';
+import { ApiError } from '../api';
+import { requestTriage, urgencyLabel, type TriageResponse, type Urgency } from '../triage';
 import { colors, fonts, radius } from '../theme';
 
 /** Brilho de "inteligência": o mesmo desenho da categoria Diarista. */
@@ -29,7 +30,7 @@ export function useTriage(address: string) {
         const res = await requestTriage(query, address);
         if (id === latest.current) setState({ status: 'done', query, res });
       } catch (err) {
-        const message = err instanceof TriageError ? err.message : 'Não foi possível analisar agora. Tente de novo.';
+        const message = err instanceof ApiError ? err.message : 'Não foi possível analisar agora. Tente de novo.';
         if (id === latest.current) setState({ status: 'error', query, message });
       }
     },

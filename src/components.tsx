@@ -43,6 +43,9 @@ export const icons = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   phone: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2',
+  sparkle: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z',
+  send: 'M4 12l16-8-6 16-3-7zM11 13l9-9',
+  chat: 'M4 5h16v11H9l-5 4z',
 };
 
 export function Icon({
