@@ -8,10 +8,12 @@ import { useAuth } from '../auth';
 import { useLocal } from '../local';
 import { colors, fonts, radius } from '../theme';
 import type { RootNav, Tab } from '../navigation';
+import { triageAvailable } from '../triage';
 import { OrderCard } from './OrdersTab';
+import { canAnalyze, TriageCard, useTriage } from './TriageCard';
 
 export function HomeTab({ navigation, openTab }: { navigation: RootNav; openTab: (t: Tab) => void }) {
-  const { setCategory, setProId, address } = useBooking();
+  const { setCategory, setProId, setDescription, address } = useBooking();
   const { user, signOut } = useAuth();
   const { allPros, statsFor, countByCategory, myOrders, myWork } = useLocal();
   const firstName = user?.name.split(' ')[0] ?? '';
@@ -38,6 +40,22 @@ export function HomeTab({ navigation, openTab }: { navigation: RootNav; openTab:
   const openCategory = (name: string) => {
     setCategory(name);
     navigation.navigate('Professionals');
+  };
+
+  // Triagem com IA: aparece quando a busca parece a descrição de um problema.
+  const triage = useTriage(address);
+  const showTriage = triageAvailable && (canAnalyze(query) || (triage.state.status !== 'idle' && triage.state.query === query.trim()));
+  const analyze = () => { if (canAnalyze(query)) triage.analyze(query); };
+  // O resumo da triagem já entra como descrição do pedido.
+  const openTriagePro = (id: string, category: string, summary: string) => {
+    setDescription(summary);
+    setCategory(category);
+    setProId(id);
+    navigation.navigate('Profile');
+  };
+  const openTriageCategory = (category: string, summary: string) => {
+    setDescription(summary);
+    openCategory(category);
   };
 
   return (
@@ -74,10 +92,22 @@ export function HomeTab({ navigation, openTab }: { navigation: RootNav; openTab:
             value={query}
             onChangeText={setQuery}
             returnKeyType="search"
+            onSubmitEditing={() => { if (triageAvailable) analyze(); }}
           />
         </SafeAreaView>
         <Tape />
 
+        {showTriage && (
+          <View style={styles.section}>
+            <TriageCard
+              query={query}
+              state={triage.state}
+              onAnalyze={analyze}
+              onOpenPro={openTriagePro}
+              onOpenCategory={openTriageCategory}
+            />
+          </View>
+        )}
 
         <View style={styles.section}>
           <SectionTitle
