@@ -35,5 +35,70 @@ Para ativar:
 
 Sem o `.env.local`, o app roda em **modo demonstração**: as contas ficam só no aparelho (senha guardada como hash SHA-256 com salt) e a tela de login avisa isso.
 
+## Triagem com IA (backend)
+Na tela **Início**, quando a busca parece a descrição de um problema ("saiu faísca da tomada do quarto"), aparece **Analisar meu problema**. O backend lê o texto e devolve:
+- a categoria certa;
+- a urgência;
+- uma dica de segurança, quando há risco;
+- um resumo para o profissional, que já entra preenchido no pedido;
+- até 3 profissionais indicados, cada um com o motivo da indicação.
+
+O usuário não conversa com a IA: ela trabalha por trás da busca.
+
+### Como funciona
+```
+App (src/triage.ts) ──POST /triage──▶ Edge Function (supabase/functions/triage)
+                                        │ login, limite por minuto, validação da entrada
+                                        ▼
+                               loop do agente (_shared/agent/loop.ts)
+                     ┌──────────▶ roteador de modelos ──▶ Gemini → Gemini → Groq → Groq
+                     │                 │ pediu ferramenta?
+                     │                 ▼
+                     │     search_professionals (consulta o catálogo de verdade)
+                     │     submit_triage ──▶ guardrails validam ──▶ ok: responde
+                     └──── recusado: o erro volta ao modelo para ele corrigir
+                         nenhum modelo disponível: triagem por palavras-chave (rules.ts)
+```
+
+| Arquivo | Papel |
+|---|---|
+| `supabase/functions/triage/index.ts` | Edge Function (Deno). Só repassa para o handler. |
+| `_shared/triage-handler.ts` | HTTP: CORS, login no Supabase Auth, limite de 8 pedidos por minuto, validação, erros, plano B. |
+| `_shared/agent/loop.ts` | **O loop do agente**: `while (true)` chama o modelo, executa as ferramentas e para quando a triagem passa nos guardrails, ou no limite de passos. |
+| `_shared/agent/router.ts` | **Rodízio de modelos**. Quando a cota de um modelo acaba (HTTP 429), ele fica em pausa e o próximo assume, sem perder a conversa. |
+| `_shared/agent/models.ts` | Cliente da API no formato da OpenAI, usado pelo Gemini e pelo Groq. Trata as assinaturas de raciocínio do Gemini quando o histórico veio de outro modelo. |
+| `_shared/agent/tools.ts` | Ferramentas que o modelo pode pedir. |
+| `_shared/agent/guardrails.ts` | Contra prompt injection: o texto do cliente vai marcado como dado, e a saída é recusada se vazar o código interno, tiver link ou indicar um profissional que a busca não devolveu. |
+| `_shared/agent/prompt.ts` | Prompt do sistema. |
+| `_shared/agent/config.ts` | Configurações: passos, tempos, ordem dos modelos. |
+| `_shared/agent/log.ts` | Log em JSON, uma linha por evento, com o `trace` de cada pedido. |
+| `_shared/catalog.ts` | Cópia enxuta de `src/data.ts` para o backend (`npm run catalog`). |
+
+### Rodar no computador
+1. Copie `supabase/functions/.env.example` para `supabase/functions/.env` e cole as chaves. Elas são grátis:
+   - Gemini: https://aistudio.google.com/apikey
+   - Groq: https://console.groq.com/keys
+2. Em um terminal: `npm run api`. É o servidor local da triagem, em http://localhost:8787/triage.
+3. Em `.env.local`, coloque `EXPO_PUBLIC_TRIAGE_URL=http://localhost:8787/triage` e rode `npx expo start -c`.
+
+Sem as chaves, tudo funciona com a triagem por palavras-chave, e o app avisa isso no cartão.
+
+### Publicar no Supabase
+```
+npx supabase login
+npx supabase link --project-ref SEU-PROJETO
+npx supabase secrets set --env-file supabase/functions/.env
+npx supabase functions deploy triage
+```
+O app chama a função com o login do usuário: quem não está logado recebe 401. Os logs ficam em *Edge Functions > triage > Logs*. **Nunca** coloque chave de IA numa variável `EXPO_PUBLIC_*`, porque essas vão junto no app.
+
+### Testes e evals
+- `npm test`: 34 testes do loop, do roteador, dos guardrails, do plano B e do handler. Usam modelos falsos com respostas roteirizadas, então rodam sem chave e sem internet.
+- `npm run evals`: roda os 22 casos de `evals/cases.json` contra **cada modelo real**, um de cada vez, e salva o resultado em `evals/results/`. Os casos incluem problemas comuns, pedidos fora do escopo e tentativas de prompt injection. É o que garante que trocar de Gemini para Groq não muda o comportamento. Para um modelo só: `npm run evals -- --model=groq:openai/gpt-oss-120b`.
+- `npm run typecheck` e `npm run lint`.
+
 ## Próximos passos
-Os 216 profissionais de exemplo são fictícios (`src/data.ts`). Falta: um backend para compartilhar perfis, pedidos e avaliações entre aparelhos, o profissional receber e aceitar pedidos, geolocalização real, pagamento e chat.
+Os 216 profissionais de exemplo são fictícios (`src/data.ts`). Falta:
+- guardar perfis, pedidos e avaliações no banco do Supabase, para compartilhar entre aparelhos;
+- o profissional receber e aceitar pedidos;
+- geolocalização real, pagamento e chat.
