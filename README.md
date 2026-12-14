@@ -78,8 +78,8 @@ App (src/triage.ts) ──POST /triage──▶ Edge Function (supabase/function
 1. Copie `supabase/functions/.env.example` para `supabase/functions/.env` e cole as chaves. Elas são grátis:
    - Gemini: https://aistudio.google.com/apikey
    - Groq: https://console.groq.com/keys
-2. Em um terminal: `npm run api`. É o servidor local da triagem, em http://localhost:8787/triage.
-3. Em `.env.local`, coloque `EXPO_PUBLIC_TRIAGE_URL=http://localhost:8787/triage` e rode `npx expo start -c`.
+2. Em um terminal: `npm run api`. É o backend local, com `POST /triage` e `POST /chat` em http://localhost:8787.
+3. Em `.env.local`, coloque `EXPO_PUBLIC_API_URL=http://localhost:8787` e rode `npx expo start -c`.
 
 Sem as chaves, tudo funciona com a triagem por palavras-chave, e o app avisa isso no cartão.
 
@@ -89,13 +89,39 @@ npx supabase login
 npx supabase link --project-ref SEU-PROJETO
 npx supabase secrets set --env-file supabase/functions/.env
 npx supabase functions deploy triage
+npx supabase functions deploy chat
 ```
 O app chama a função com o login do usuário: quem não está logado recebe 401. Os logs ficam em *Edge Functions > triage > Logs*. **Nunca** coloque chave de IA numa variável `EXPO_PUBLIC_*`, porque essas vão junto no app.
 
 ### Testes e evals
-- `npm test`: 34 testes do loop, do roteador, dos guardrails, do plano B e do handler. Usam modelos falsos com respostas roteirizadas, então rodam sem chave e sem internet.
-- `npm run evals`: roda os 22 casos de `evals/cases.json` contra **cada modelo real**, um de cada vez, e salva o resultado em `evals/results/`. Os casos incluem problemas comuns, pedidos fora do escopo e tentativas de prompt injection. É o que garante que trocar de Gemini para Groq não muda o comportamento. Para um modelo só: `npm run evals -- --model=groq:openai/gpt-oss-120b`.
+- `npm test`: 53 testes do loop, do roteador, dos guardrails, do plano B, do chat e dos handlers. Usam modelos falsos com respostas roteirizadas, então rodam sem chave e sem internet.
+- `npm run evals`: roda os 22 casos de triagem (`evals/cases.json`) e os 12 de chat (`evals/chat-cases.json`) contra **cada modelo real**, um de cada vez, e salva o resultado em `evals/results/`. Os casos incluem problemas comuns, pedidos fora do escopo e tentativas de prompt injection. É o que garante que trocar de Gemini para Groq não muda o comportamento. Para um modelo só: `npm run evals -- --model=groq:openai/gpt-oss-120b`. Para uma suíte só: `--suite=chat`.
 - `npm run typecheck` e `npm run lint`.
+
+## Assistente (chatbot com IA)
+A aba **Assistente** é um chat: a pessoa conta o problema ou pergunta como o app funciona. Quando faz sentido, o assistente busca profissionais e mostra cartões na conversa. Ao tocar num cartão, o perfil abre e o problema já vai como descrição do pedido.
+
+O chat segue as duas dicas que o Gabriel deu na aula:
+- **Rodízio de modelos gratuitos:** o chat usa o mesmo roteador da triagem (Gemini, depois Groq).
+- **Respostas sem "cara de IA":** as regras de estilo em `supabase/functions/_shared/agent/style.ts` vêm do artigo da Wikipedia *Signs of AI writing*, que lista os sinais de texto de IA. Elas vão no prompt do sistema e proíbem:
+  - frases de chatbot como "Ótima pergunta!" e "Espero ter ajudado";
+  - tom de propaganda;
+  - construções do tipo "não só X, mas também Y";
+  - resumos no fim da resposta;
+  - negrito, emoji e travessão.
+
+  Depois que o modelo responde, uma limpeza tira o que dá para corrigir sem mudar o sentido. Os evals medem o resto.
+
+O próprio artigo avisa que esconder esses sinais não basta. Por isso o prompt também lista só o que o app faz de verdade, e o assistente não pode inventar preço, prazo, garantia nem forma de pagamento. Os preços vêm da ferramenta `category_prices`, que lê o catálogo.
+
+| Arquivo | Papel |
+|---|---|
+| `supabase/functions/chat/index.ts` | Edge Function do chat. |
+| `_shared/chat-handler.ts` | HTTP do chat: login, limite de 15 mensagens por minuto e plano B por palavras-chave. |
+| `_shared/agent/chat.ts` | **Loop do chat**, com as ferramentas `search_professionals`, `category_prices` e `show_professionals`, o prompt com os fatos do app e a limpeza do histórico que vem do app. |
+| `_shared/agent/style.ts` | Regras de estilo, lista de sinais de IA (`aiTells`) e a limpeza final (`humanize`). |
+| `_shared/http.ts` | CORS, login e limite de pedidos, compartilhados pela triagem e pelo chat. |
+| `src/screens/AssistantTab.tsx` | A tela do chat. |
 
 ## Próximos passos
 Os 216 profissionais de exemplo são fictícios (`src/data.ts`). Falta:
