@@ -27,6 +27,18 @@ export const agentConfig = {
   requestsPerMinute: 8,
 };
 
+/** Configurações do chat do assistente. */
+export const chatConfig = {
+  maxSteps: 6,
+  /** Quantas mensagens anteriores o app pode mandar (o backend não guarda a conversa). */
+  maxHistory: 12,
+  maxMessageChars: 800,
+  /** Resposta maior que isso é cortada numa frase inteira. */
+  maxReplyChars: 900,
+  maxCards: 3,
+  requestsPerMinute: 15,
+};
+
 export type Provider = 'gemini' | 'groq';
 
 export const providers: Record<Provider, { baseUrl: string; keyEnv: string }> = {
