@@ -1,14 +1,16 @@
 /**
- * Servidor local do backend (triagem e chat), para desenvolver sem publicar no Supabase.
- * Roda os mesmos handlers das Edge Functions, só que no Node e sem exigir login.
+ * Servidor local do backend (triagem e chat), para desenvolver no computador.
+ * Roda os mesmos handlers do Vercel (backend/vercel.ts), sem limite por visitante.
  *
  * Uso: npm run api   (lê as chaves de backend/.env)
- * No app, coloque EXPO_PUBLIC_API_URL=http://localhost:8787 no .env.local.
+ * No app, coloque EXPO_PUBLIC_API_URL=http://localhost:8787 em frontend/.env.local.
  */
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { modelSpecsFromEnv } from './agent/config.ts';
 import { handleChat } from './chat-handler.ts';
+import { json } from './http.ts';
+import { serveWeb } from './node-adapter.ts';
 import { handleTriage } from './triage-handler.ts';
 
 const routes = { '/triage': handleTriage, '/chat': handleChat } as const;
@@ -22,29 +24,12 @@ try {
 const env = (key: string) => process.env[key];
 const PORT = Number(process.env.PORT ?? 8787);
 
-const server = createServer(async (req, res) => {
-  try {
-    const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
-    const handler = routes[url.pathname as keyof typeof routes];
-    if (!handler) {
-      res.writeHead(404, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Use POST /triage ou POST /chat' }));
-      return;
-    }
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of req) chunks.push(chunk as Uint8Array);
-    const headers = Object.fromEntries(Object.entries(req.headers).filter((e): e is [string, string] => typeof e[1] === 'string'));
-    const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
-    const request = new Request(url, { method: req.method, headers, body: hasBody ? Buffer.concat(chunks) : undefined });
-
-    const response = await handler(request, { env, auth: 'none' });
-    res.writeHead(response.status, Object.fromEntries(response.headers));
-    res.end(Buffer.from(await response.arrayBuffer()));
-  } catch (err) {
-    console.error(err);
-    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Erro inesperado no servidor local.' }));
-  }
-});
+const server = createServer((req, res) =>
+  serveWeb(req, res, async (request) => {
+    const handler = routes[new URL(request.url).pathname as keyof typeof routes];
+    return handler ? handler(request, { env, auth: 'none' }) : json(404, { error: 'Use POST /triage ou POST /chat' });
+  }),
+);
 
 server.listen(PORT, '127.0.0.1', () => {
   const models = modelSpecsFromEnv(env).map((m) => m.id);

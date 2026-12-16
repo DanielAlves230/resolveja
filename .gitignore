@@ -51,3 +51,6 @@ supabase/.branches/
 backend/.data/
 playwright-report/
 test-results/
+
+# Vercel
+.vercel/

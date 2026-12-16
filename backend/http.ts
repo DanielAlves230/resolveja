@@ -8,8 +8,13 @@ import type { ChatModel } from './agent/types.ts';
 
 export type HandlerDeps = {
   env: (key: string) => string | undefined;
-  /** 'supabase' exige usuário logado (produção). 'none' só no servidor local de desenvolvimento. */
-  auth: 'supabase' | 'none';
+  /**
+   * - 'supabase': exige usuário logado no Supabase Auth.
+   * - 'visitante': site público sem login no servidor. Cada visitante é o IP dele, com limite por dia,
+   *   e só o próprio site pode chamar.
+   * - 'none': só no servidor local de desenvolvimento.
+   */
+  auth: 'supabase' | 'visitante' | 'none';
   /** Para testes: modelos falsos no lugar dos reais. */
   models?: ChatModel[];
   fetchImpl?: typeof fetch;
@@ -32,9 +37,18 @@ export function resetRateLimit() {
   recentRequests.clear();
 }
 
-export function withinRateLimit(key: string, perMinute: number, now = Date.now()): boolean {
-  const recent = (recentRequests.get(key) ?? []).filter((t) => now - t < 60_000);
-  if (recent.length >= perMinute) {
+/** Quantos pedidos de IA um visitante do site público pode fazer por dia. A cota grátis é de 100 por modelo. */
+export const VISITOR_DAILY_LIMIT = 30;
+const DAY = 24 * 60 * 60_000;
+
+/**
+ * Conta na memória da instância. No Vercel uma instância nova começa do zero, então isto
+ * segura o uso comum, não um ataque: o teto de verdade é a cota gratuita do provedor, e
+ * quando ela acaba o app responde pelo plano B.
+ */
+export function withinRateLimit(key: string, limit: number, now = Date.now(), windowMs = 60_000): boolean {
+  const recent = (recentRequests.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (recent.length >= limit) {
     recentRequests.set(key, recent);
     return false;
   }
@@ -63,6 +77,7 @@ function publishableKey(env: HandlerDeps['env']): string | undefined {
  */
 export async function authenticate(req: Request, deps: HandlerDeps, feature: string): Promise<{ userId: string } | Response> {
   if (deps.auth === 'none') return { userId: 'local-dev' };
+  if (deps.auth === 'visitante') return visitor(req, feature);
 
   const url = deps.env('SUPABASE_URL');
   const key = publishableKey(deps.env);
@@ -83,4 +98,19 @@ export async function authenticate(req: Request, deps: HandlerDeps, feature: str
   const user = res.ok ? await res.json().catch(() => null) : null;
   if (typeof user?.id !== 'string') return json(401, { error: `Sua sessão expirou. Entre de novo para usar ${feature}.` });
   return { userId: user.id };
+}
+
+async function visitor(req: Request, feature: string): Promise<{ userId: string } | Response> {
+  // Outro site não pode usar a nossa cota pelo navegador das pessoas.
+  const origin = req.headers.get('origin');
+  if (origin && URL.parse(origin)?.host !== req.headers.get('host')) return json(403, { error: 'Pedido de outro site recusado.' });
+
+  // x-real-ip é escrito pelo Vercel; o visitante não consegue forjar. Só o hash vai para o log.
+  const ip = req.headers.get('x-real-ip') ?? 'sem-ip';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`resolveja:${ip}`));
+  const userId = Array.from(new Uint8Array(digest).slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (!withinRateLimit(`dia:${userId}`, VISITOR_DAILY_LIMIT, Date.now(), DAY)) {
+    return json(429, { error: `Você chegou ao limite de hoje para usar ${feature}. Volte amanhã ou escolha o serviço na aba Início.` });
+  }
+  return { userId };
 }
