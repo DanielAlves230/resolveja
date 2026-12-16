@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { beforeEach, describe, test } from 'node:test';
+import { FOREIGN_SIGNATURE, LlmError, prepareMessages } from '../supabase/functions/_shared/agent/models.ts';
+import { createRouter, NoModelAvailableError, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
+import type { Message } from '../supabase/functions/_shared/agent/types.ts';
+import { rateLimited, scriptedModel, silentLog, textReply } from './helpers.ts';
+
+const conversation: Message[] = [{ role: 'user', content: 'oi' }];
+
+beforeEach(() => resetCooldowns());
+
+describe('roteador de modelos (rodízio)', () => {
+  test('cota esgotada: passa para o próximo e deixa o primeiro em pausa', async () => {
+    let clock = 0;
+    const a = scriptedModel('gemini:a', [rateLimited(30_000), textReply('de volta')]);
+    const b = scriptedModel('groq:b', [textReply('b responde')]);
+    const router = createRouter([a, b], silentLog, () => clock);
+
+    assert.equal((await router.complete(conversation, [])).content, 'b responde');
+    assert.equal(a.calls.length, 1);
+
+    // Ainda em pausa: nem tenta o primeiro.
+    await router.complete(conversation, []);
+    assert.equal(a.calls.length, 1);
+    assert.equal(b.calls.length, 2);
+
+    // Passou o tempo pedido pelo provedor: o primeiro volta ao rodízio.
+    clock = 31_000;
+    assert.equal((await router.complete(conversation, [])).content, 'de volta');
+  });
+
+  test('erro de pedido (400) não pausa o modelo', async () => {
+    const a = scriptedModel('gemini:a', [new LlmError('HTTP 400', 'bad_request', 400), textReply('ok')]);
+    const b = scriptedModel('groq:b', [textReply('b')]);
+    const router = createRouter([a, b], silentLog);
+    await router.complete(conversation, []);
+    assert.equal((await router.complete(conversation, [])).content, 'ok');
+  });
+
+  test('todos falham: erro claro para o handler usar o plano B', async () => {
+    const a = scriptedModel('gemini:a', [rateLimited()]);
+    const b = scriptedModel('groq:b', [new LlmError('HTTP 503', 'unavailable', 503)]);
+    await assert.rejects(createRouter([a, b], silentLog).complete(conversation, []), NoModelAvailableError);
+  });
+
+  test('registra no log cada chamada e cada falha', async () => {
+    const events: string[] = [];
+    const a = scriptedModel('gemini:a', [rateLimited()]);
+    const b = scriptedModel('groq:b', [textReply('ok')]);
+    await createRouter([a, b], (event) => events.push(event)).complete(conversation, []);
+    assert.deepEqual(events, ['llm_error', 'llm_call']);
+  });
+});
+
+describe('histórico entre provedores', () => {
+  const history: Message[] = [
+    {
+      role: 'assistant',
+      content: null,
+      _model: 'gemini:x',
+      tool_calls: [
+        { id: '1', type: 'function', function: { name: 'f', arguments: '{}' }, extra_content: { google: { thought_signature: 'sig' } } },
+      ],
+    },
+  ];
+
+  test('Groq recebe só os campos padrão', () => {
+    const [msg] = prepareMessages(history, 'groq') as any[];
+    assert.equal(msg._model, undefined);
+    assert.deepEqual(Object.keys(msg.tool_calls[0]).sort(), ['function', 'id', 'type']);
+  });
+
+  test('Gemini recebe de volta a própria assinatura', () => {
+    const [msg] = prepareMessages(history, 'gemini') as any[];
+    assert.equal(msg.tool_calls[0].extra_content.google.thought_signature, 'sig');
+  });
+
+  test('Gemini recebe a assinatura neutra quando o passo veio de outro provedor', () => {
+    const fromGroq: Message[] = [{ ...history[0], _model: 'groq:y' } as Message];
+    const [msg] = prepareMessages(fromGroq, 'gemini') as any[];
+    assert.equal(msg.tool_calls[0].extra_content.google.thought_signature, FOREIGN_SIGNATURE);
+  });
+});
