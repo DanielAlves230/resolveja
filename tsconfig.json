@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["backend/**/*.ts", "tests/**/*.ts", "evals/**/*.ts"]
+  "include": ["backend/**/*.ts", "tests/**/*.ts", "evals/**/*.ts", "scripts/**/*.ts"]
 }
