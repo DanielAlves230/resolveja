@@ -1,7 +1,7 @@
 import { ApiError, backendAvailable, callBackend } from './api';
 import type { ChatCard, ChatMessage } from './conversations';
 
-/** Cliente do chat do assistente (backend em supabase/functions/chat). */
+/** Cliente do chat do assistente (backend/chat-handler.ts). */
 
 export type ChatResponse = {
   reply: string;

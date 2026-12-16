@@ -1,5 +1,5 @@
-import { LlmError } from '../supabase/functions/_shared/agent/models.ts';
-import type { AssistantMessage, ChatModel, Message, ToolCall } from '../supabase/functions/_shared/agent/types.ts';
+import { LlmError } from '../backend/agent/models.ts';
+import type { AssistantMessage, ChatModel, Message, ToolCall } from '../backend/agent/types.ts';
 
 let nextId = 0;
 

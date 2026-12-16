@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { categoryPrices, ChatAgentError, chatSystemPrompt, runChatAgent, sanitizeHistory, type ChatTurn } from '../supabase/functions/_shared/agent/chat.ts';
-import { CANARY } from '../supabase/functions/_shared/agent/guardrails.ts';
-import { createRouter, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
-import { aiTells, humanize } from '../supabase/functions/_shared/agent/style.ts';
-import { handleChat } from '../supabase/functions/_shared/chat-handler.ts';
-import { resetRateLimit, type HandlerDeps } from '../supabase/functions/_shared/http.ts';
+import { categoryPrices, ChatAgentError, chatSystemPrompt, runChatAgent, sanitizeHistory, type ChatTurn } from '../backend/agent/chat.ts';
+import { CANARY } from '../backend/agent/guardrails.ts';
+import { createRouter, resetCooldowns } from '../backend/agent/router.ts';
+import { aiTells, humanize } from '../backend/agent/style.ts';
+import { handleChat } from '../backend/chat-handler.ts';
+import { resetRateLimit, type HandlerDeps } from '../backend/http.ts';
 import { call, lastSearch, lastToolResult, rateLimited, reply, scriptedModel, silentLog, textReply } from './helpers.ts';
 
 const ask = (content: string): ChatTurn[] => [{ role: 'user', content }];

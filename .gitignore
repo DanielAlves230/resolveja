@@ -33,7 +33,7 @@ yarn-error.*
 # local env files (segredos nunca vão para o Git; os modelos ficam nos .env.example)
 .env
 .env*.local
-supabase/functions/.env
+backend/.env
 supabase/.temp/
 supabase/.branches/
 
@@ -41,5 +41,13 @@ supabase/.branches/
 *.tsbuildinfo
 
 # generated native folders
-/ios
-/android
+/frontend/ios
+/frontend/android
+
+# Claude Code: ajustes só desta máquina
+.claude/settings.local.json
+
+# Banco local e relatórios de teste
+backend/.data/
+playwright-report/
+test-results/

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { conversationsOf, MAX_CONVERSATIONS, titleFrom, upsert, upToLastQuestion, type ChatMessage, type Conversation } from '../src/conversations.ts';
+import { conversationsOf, MAX_CONVERSATIONS, titleFrom, upsert, upToLastQuestion, type ChatMessage, type Conversation } from '../frontend/src/conversations.ts';
 
 const msg = (role: ChatMessage['role'], content: string): ChatMessage => ({ id: content, role, content });
 const conv = (id: string, updatedAt: number, userId = 'ana') => ({ id, userId, updatedAt, messages: [msg('user', `pergunta ${id}`)] });

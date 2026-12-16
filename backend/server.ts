@@ -2,19 +2,19 @@
  * Servidor local do backend (triagem e chat), para desenvolver sem publicar no Supabase.
  * Roda os mesmos handlers das Edge Functions, só que no Node e sem exigir login.
  *
- * Uso: npm run api   (lê as chaves de supabase/functions/.env)
+ * Uso: npm run api   (lê as chaves de backend/.env)
  * No app, coloque EXPO_PUBLIC_API_URL=http://localhost:8787 no .env.local.
  */
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { modelSpecsFromEnv } from '../supabase/functions/_shared/agent/config.ts';
-import { handleChat } from '../supabase/functions/_shared/chat-handler.ts';
-import { handleTriage } from '../supabase/functions/_shared/triage-handler.ts';
+import { modelSpecsFromEnv } from './agent/config.ts';
+import { handleChat } from './chat-handler.ts';
+import { handleTriage } from './triage-handler.ts';
 
 const routes = { '/triage': handleTriage, '/chat': handleChat } as const;
 
 try {
-  process.loadEnvFile(fileURLToPath(new URL('../supabase/functions/.env', import.meta.url)));
+  process.loadEnvFile(fileURLToPath(new URL('./.env', import.meta.url)));
 } catch {
   // sem .env: roda só com a triagem por palavras-chave
 }
@@ -52,6 +52,6 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(
     models.length
       ? `Rodízio de modelos: ${models.join(' → ')}`
-      : 'Sem chaves de IA em supabase/functions/.env: respondendo com o plano B por palavras-chave.',
+      : 'Sem chaves de IA em backend/.env: respondendo com o plano B por palavras-chave.',
   );
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
-import { handleTriage, resetRateLimit, type HandlerDeps } from '../supabase/functions/_shared/triage-handler.ts';
+import { resetCooldowns } from '../backend/agent/router.ts';
+import { handleTriage, resetRateLimit, type HandlerDeps } from '../backend/triage-handler.ts';
 import { happyPath, rateLimited, scriptedModel } from './helpers.ts';
 
 const noEnv = () => undefined;

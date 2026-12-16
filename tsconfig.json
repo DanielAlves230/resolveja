@@ -1,7 +1,17 @@
 {
-  "extends": "expo/tsconfig.base",
+  // Backend, testes e evals. Rodam no Node 24 sem build, por isso: imports com .ts
+  // e só sintaxe que some ao tirar os tipos. O frontend tem o tsconfig dele.
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
   },
-  "exclude": ["node_modules", "dist", "supabase", "scripts", "tests", "evals"]
+  "include": ["backend/**/*.ts", "tests/**/*.ts", "evals/**/*.ts"]
 }

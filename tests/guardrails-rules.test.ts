@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { categories, professionals } from '../src/data.ts';
-import { slimCatalog } from '../scripts/generate-catalog.ts';
-import { catalog } from '../supabase/functions/_shared/catalog.ts';
-import { checkDescription, cleanText, wrapUntrusted } from '../supabase/functions/_shared/agent/guardrails.ts';
-import { ruleBasedTriage } from '../supabase/functions/_shared/agent/rules.ts';
+import { categories, professionals } from '../frontend/src/data.ts';
+import { slimCatalog } from '../backend/generate-catalog.ts';
+import { catalog } from '../backend/catalog.ts';
+import { checkDescription, cleanText, wrapUntrusted } from '../backend/agent/guardrails.ts';
+import { ruleBasedTriage } from '../backend/agent/rules.ts';
 
 describe('guardrails de entrada', () => {
   test('o cliente não consegue fechar o marcador por dentro do texto', () => {

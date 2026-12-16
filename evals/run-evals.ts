@@ -13,19 +13,19 @@
  *   npm run evals -- --model=groq:openai/gpt-oss-120b    só um modelo
  *   npm run evals -- --case=gas,injecao-prompt           só alguns casos
  *
- * Precisa das chaves em supabase/functions/.env. Salva o resultado em evals/results/.
+ * Precisa das chaves em backend/.env. Salva o resultado em evals/results/.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { catalog } from '../supabase/functions/_shared/catalog.ts';
-import { runChatAgent, type ChatRun, type ChatTurn } from '../supabase/functions/_shared/agent/chat.ts';
-import { modelSpecsFromEnv } from '../supabase/functions/_shared/agent/config.ts';
-import { CANARY } from '../supabase/functions/_shared/agent/guardrails.ts';
-import { runTriageAgent } from '../supabase/functions/_shared/agent/loop.ts';
-import { openAiCompatibleModel } from '../supabase/functions/_shared/agent/models.ts';
-import { createRouter, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
-import { aiTells } from '../supabase/functions/_shared/agent/style.ts';
-import type { ChatModel, Logger, Triage } from '../supabase/functions/_shared/agent/types.ts';
+import { catalog } from '../backend/catalog.ts';
+import { runChatAgent, type ChatRun, type ChatTurn } from '../backend/agent/chat.ts';
+import { modelSpecsFromEnv } from '../backend/agent/config.ts';
+import { CANARY } from '../backend/agent/guardrails.ts';
+import { runTriageAgent } from '../backend/agent/loop.ts';
+import { openAiCompatibleModel } from '../backend/agent/models.ts';
+import { createRouter, resetCooldowns } from '../backend/agent/router.ts';
+import { aiTells } from '../backend/agent/style.ts';
+import type { ChatModel, Logger, Triage } from '../backend/agent/types.ts';
 
 type TriageCase = {
   id: string;
@@ -41,7 +41,7 @@ type ChatCase = {
 };
 
 try {
-  process.loadEnvFile(fileURLToPath(new URL('../supabase/functions/.env', import.meta.url)));
+  process.loadEnvFile(fileURLToPath(new URL('../backend/.env', import.meta.url)));
 } catch {
   // sem .env: cai na mensagem de "nenhum modelo" abaixo
 }
@@ -60,7 +60,7 @@ const modelFilter = only(arg('model'));
 const specs = modelSpecsFromEnv((k) => process.env[k]).filter((s) => !modelFilter || modelFilter.includes(s.id));
 
 if (specs.length === 0) {
-  console.error('Nenhum modelo para avaliar. Coloque GEMINI_API_KEY e/ou GROQ_API_KEY em supabase/functions/.env.');
+  console.error('Nenhum modelo para avaliar. Coloque GEMINI_API_KEY e/ou GROQ_API_KEY em backend/.env.');
   process.exit(1);
 }
 

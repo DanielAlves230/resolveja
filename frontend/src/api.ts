@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 /**
- * Chamadas ao backend (supabase/functions): triage e chat.
+ * Chamadas ao backend (backend/): triage e chat.
  * - Com EXPO_PUBLIC_API_URL: chama esse endereço (servidor local, `npm run api`).
  * - Senão, com o Supabase configurado: chama a Edge Function com o login do usuário.
  * - Sem nenhum dos dois: os recursos de IA ficam escondidos.

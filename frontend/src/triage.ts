@@ -1,6 +1,6 @@
 import { ApiError, backendAvailable, callBackend } from './api';
 
-/** Cliente da triagem com IA (backend em supabase/functions/triage). */
+/** Cliente da triagem com IA (backend/triage-handler.ts). */
 
 export type Urgency = 'emergencia' | 'alta' | 'media' | 'baixa';
 

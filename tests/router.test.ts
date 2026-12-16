@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { FOREIGN_SIGNATURE, LlmError, prepareMessages } from '../supabase/functions/_shared/agent/models.ts';
-import { createRouter, NoModelAvailableError, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
-import type { Message } from '../supabase/functions/_shared/agent/types.ts';
+import { FOREIGN_SIGNATURE, LlmError, prepareMessages } from '../backend/agent/models.ts';
+import { createRouter, NoModelAvailableError, resetCooldowns } from '../backend/agent/router.ts';
+import type { Message } from '../backend/agent/types.ts';
 import { rateLimited, scriptedModel, silentLog, textReply } from './helpers.ts';
 
 const conversation: Message[] = [{ role: 'user', content: 'oi' }];

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { CANARY } from '../supabase/functions/_shared/agent/guardrails.ts';
-import { AgentError, runTriageAgent } from '../supabase/functions/_shared/agent/loop.ts';
-import { createRouter, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
+import { CANARY } from '../backend/agent/guardrails.ts';
+import { AgentError, runTriageAgent } from '../backend/agent/loop.ts';
+import { createRouter, resetCooldowns } from '../backend/agent/router.ts';
 import { call, happyPath, lastSearch, lastToolResult, reply, scriptedModel, silentLog, textReply } from './helpers.ts';
 
 const input = { description: 'A pia da cozinha está vazando por baixo', address: 'Rua das Flores, 120, Pinheiros' };
