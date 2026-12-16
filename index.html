@@ -6,6 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <meta name="description" content="Encontre, contrate e avalie encanadores, eletricistas, diaristas e outros profissionais perto de você." />
     <meta name="theme-color" content="#FFC629" />
+    <!-- Deixa instalar o site como app, com janela e ícone próprios (Chrome e Edge) -->
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
     <title>ResolveJá: serviços para a sua casa</title>
     <style id="expo-reset">
       html,
@@ -22,11 +25,26 @@
         flex: 1;
       }
     </style>
-  <link rel="icon" href="favicon.ico"/></head>
+    <style>
+      /* Mouse e teclado: no celular não há "passar por cima" nem foco visível. */
+      @media (hover: hover) {
+        [role='button']:hover,
+        [role='tab']:hover,
+        [role='radio']:hover,
+        button:hover {
+          filter: brightness(0.96);
+        }
+      }
+      :focus-visible:not(input):not(textarea) {
+        outline: 3px solid #14204a;
+        outline-offset: 2px;
+      }
+    </style>
+  <link rel="icon" href="/resolveja/favicon.ico"/></head>
 
   <body>
     <noscript>Ative o JavaScript para usar o ResolveJá.</noscript>
     <div id="root"></div>
-  <script src="_expo/static/js/web/index-d0513ddb91828c2785a2fc3b776d7a89.js" defer></script>
+  <script src="/resolveja/_expo/static/js/web/index-eee7bd1f6514003edcfc49af4711f178.js" defer></script>
 </body>
 </html>

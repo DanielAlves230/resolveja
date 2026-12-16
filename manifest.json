@@ -1,0 +1,16 @@
+{
+  "id": "resolveja",
+  "name": "ResolveJá",
+  "short_name": "ResolveJá",
+  "description": "Encontre, contrate e avalie profissionais de serviços para a sua casa.",
+  "lang": "pt-BR",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "theme_color": "#FFC629",
+  "background_color": "#FFC629",
+  "icons": [
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}
