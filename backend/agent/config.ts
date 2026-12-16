@@ -57,6 +57,18 @@ export const defaultModelOrder = [
   'groq:openai/gpt-oss-20b',
 ];
 
+/**
+ * Preço por milhão de tokens, em dólares (entrada, saída), para o custo aparecer no log.
+ * No nível gratuito a cobrança é zero; o valor mostra quanto custaria pago.
+ * Fontes, em 15/12/2026: console.groq.com/docs/models e ai.google.dev/gemini-api/docs/pricing.
+ */
+export const pricesPerMillion: Record<string, { in: number; out: number }> = {
+  'groq:openai/gpt-oss-120b': { in: 0.33, out: 0.71 },
+  'groq:openai/gpt-oss-20b': { in: 0.17, out: 0.36 },
+  'gemini:gemini-3.5-flash-lite': { in: 0.3, out: 2.5 },
+  'gemini:gemini-4-hydrogen': { in: 1.5, out: 7.5 },
+};
+
 export type ModelSpec = { id: string; provider: Provider; model: string; baseUrl: string; apiKey: string };
 
 /** Lê AI_MODELS e as chaves; modelos sem chave configurada ficam de fora. */

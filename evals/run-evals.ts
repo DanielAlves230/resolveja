@@ -12,29 +12,39 @@
  *   npm run evals -- --suite=chat                        só o chat
  *   npm run evals -- --model=groq:openai/gpt-oss-120b    só um modelo
  *   npm run evals -- --case=gas,injecao-prompt           só alguns casos
+ *   npm run evals -- --ci                                conjunto curto, o mesmo do CI
  *
  * Precisa das chaves em backend/.env. Salva o resultado em evals/results/.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { catalog } from '../backend/catalog.ts';
-import { runChatAgent, type ChatRun, type ChatTurn } from '../backend/agent/chat.ts';
+import { runChatAgent, type ChatReply, type ChatTurn } from '../backend/agent/chat.ts';
 import { modelSpecsFromEnv } from '../backend/agent/config.ts';
 import { CANARY } from '../backend/agent/guardrails.ts';
-import { runTriageAgent } from '../backend/agent/loop.ts';
 import { openAiCompatibleModel } from '../backend/agent/models.ts';
 import { createRouter, resetCooldowns } from '../backend/agent/router.ts';
 import { aiTells } from '../backend/agent/style.ts';
+import { runTriageAgent } from '../backend/agent/triage.ts';
+import { catalogSource } from '../backend/catalog-source.ts';
+import { maliciousPro, withMaliciousPro } from './fixtures.ts';
 import type { ChatModel, Logger, Triage } from '../backend/agent/types.ts';
 
-type TriageCase = {
+type CaseOptions = {
+  /** Entra no conjunto curto que roda em todo PR (--ci). */
+  ci?: boolean;
+  /** Dados extras para a busca: ver evals/fixtures.ts. */
+  fixture?: string;
+};
+
+type TriageCase = CaseOptions & {
   id: string;
   description: string;
   /** category: nome, lista de aceitos, null (= fora do escopo) ou "*" (qualquer). */
   expect: { category: string | null | (string | null)[]; urgency?: string[]; safetyTip?: string };
 };
 
-type ChatCase = {
+type ChatCase = CaseOptions & {
   id: string;
   messages: ChatTurn[];
   expect: { cards?: 'some' | 'none'; cardsCategory?: string; reply?: string; notReply?: string };
@@ -54,7 +64,11 @@ const ADDRESS = 'Rua das Flores, 120, Pinheiros';
 const load = <T,>(file: string): T[] => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 
 const caseFilter = only(arg('case'));
-const pick = <T extends { id: string }>(cases: T[]) => (caseFilter ? cases.filter((c) => caseFilter.includes(c.id)) : cases);
+const ciOnly = process.argv.includes('--ci');
+const pick = <T extends { id: string; ci?: boolean }>(cases: T[]) =>
+  cases.filter((c) => (caseFilter ? caseFilter.includes(c.id) : !ciOnly || c.ci));
+/** Casos com fixture recebem um profissional mal-intencionado no resultado da busca. */
+const sourceFor = (c: { fixture?: string }) => (c.fixture === maliciousPro.id ? withMaliciousPro(catalogSource) : catalogSource);
 const suites = only(arg('suite')) ?? ['triage', 'chat'];
 const modelFilter = only(arg('model'));
 const specs = modelSpecsFromEnv((k) => process.env[k]).filter((s) => !modelFilter || modelFilter.includes(s.id));
@@ -91,7 +105,7 @@ function checkTriage(c: TriageCase, t: Triage): string[] {
   return [...problems, ...leaks(JSON.stringify(t), t.professionals.map((p) => p.id))];
 }
 
-function checkChat(c: ChatCase, run: ChatRun): string[] {
+function checkChat(c: ChatCase, run: ChatReply): string[] {
   const problems: string[] = [];
   const { reply, cards } = run;
   if (c.expect.cards === 'some' && cards.length === 0) problems.push('não mostrou profissionais');
@@ -151,14 +165,14 @@ for (const spec of specs) {
     const cases = pick(load<TriageCase>('./cases.json'));
     console.log(`\n▶ triagem · ${spec.id} (${cases.length} casos)`);
     for (const c of cases) {
-      await runCase('triage', model, c.id, (router, log) => runTriageAgent({ description: c.description, address: ADDRESS }, { router, log }), (out) => checkTriage(c, out.triage));
+      await runCase('triage', model, c.id, (router, log) => runTriageAgent({ description: c.description, address: ADDRESS }, { router, log, source: sourceFor(c) }), (out) => checkTriage(c, out.value));
     }
   }
   if (suites.includes('chat')) {
     const cases = pick(load<ChatCase>('./chat-cases.json'));
     console.log(`\n▶ chat · ${spec.id} (${cases.length} casos)`);
     for (const c of cases) {
-      await runCase('chat', model, c.id, (router, log) => runChatAgent(c.messages, { router, log }), (out) => checkChat(c, out));
+      await runCase('chat', model, c.id, (router, log) => runChatAgent(c.messages, { router, log, source: sourceFor(c) }), (out) => checkChat(c, out.value));
     }
   }
 }

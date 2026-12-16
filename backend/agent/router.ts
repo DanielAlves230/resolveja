@@ -44,6 +44,9 @@ export function createRouter(models: ChatModel[], log: Logger, now: () => number
             model: model.id,
             ms: now() - started,
             tool_calls: reply.tool_calls?.map((c) => c.function.name) ?? [],
+            tokens_in: reply._usage?.tokensIn ?? 0,
+            tokens_out: reply._usage?.tokensOut ?? 0,
+            cost_usd: Number((reply._usage?.costUsd ?? 0).toFixed(6)),
           });
           return reply;
         } catch (err) {

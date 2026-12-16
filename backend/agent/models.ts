@@ -1,4 +1,4 @@
-import { agentConfig, type ModelSpec, type Provider } from './config.ts';
+import { agentConfig, pricesPerMillion, type ModelSpec, type Provider } from './config.ts';
 import type { AssistantMessage, ChatModel, Message, ToolCall, ToolSpec } from './types.ts';
 
 /** Por que uma chamada ao modelo falhou. O roteador decide o que fazer com cada tipo. */
@@ -28,7 +28,7 @@ export const FOREIGN_SIGNATURE = 'skip_thought_signature_validator';
 export function prepareMessages(messages: Message[], provider: Provider): unknown[] {
   return messages.map((m) => {
     if (m.role !== 'assistant') return m;
-    const { _model, tool_calls, ...rest } = m;
+    const { _model, _usage, tool_calls, ...rest } = m;
     if (!tool_calls?.length) return rest;
     const fromSameProvider = _model?.startsWith(`${provider}:`) ?? false;
     const calls = tool_calls.map((call, i) => {
@@ -54,6 +54,13 @@ function classify(status: number): LlmErrorKind {
   if (status === 401 || status === 403) return 'auth';
   if (status >= 500) return 'unavailable';
   return 'bad_request';
+}
+
+function usageOf(modelId: string, usage: { prompt_tokens?: number; completion_tokens?: number } | undefined) {
+  const tokensIn = usage?.prompt_tokens ?? 0;
+  const tokensOut = usage?.completion_tokens ?? 0;
+  const price = pricesPerMillion[modelId] ?? { in: 0, out: 0 };
+  return { tokensIn, tokensOut, costUsd: (tokensIn * price.in + tokensOut * price.out) / 1_000_000 };
 }
 
 /** Cliente para qualquer API no formato Chat Completions (Gemini e Groq usam o mesmo). */
@@ -106,6 +113,7 @@ export function openAiCompatibleModel(spec: ModelSpec, fetchImpl: typeof fetch =
         content: typeof msg.content === 'string' ? msg.content : null,
         ...(toolCalls?.length ? { tool_calls: toolCalls } : {}),
         _model: spec.id,
+        _usage: usageOf(spec.id, data.usage),
       };
     },
   };

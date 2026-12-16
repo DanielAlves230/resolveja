@@ -18,7 +18,17 @@ export type AssistantMessage = {
   tool_calls?: ToolCall[];
   /** Qual modelo escreveu esta mensagem. Fica só no histórico interno, não vai para a API. */
   _model?: string;
+  _usage?: Usage;
 };
+
+/** Consumo de uma chamada (ou da execução inteira). */
+export type Usage = { tokensIn: number; tokensOut: number; costUsd: number };
+export const ZERO_USAGE: Usage = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
+export const addUsage = (a: Usage, b: Usage = ZERO_USAGE): Usage => ({
+  tokensIn: a.tokensIn + b.tokensIn,
+  tokensOut: a.tokensOut + b.tokensOut,
+  costUsd: a.costUsd + b.costUsd,
+});
 
 export type Message =
   | { role: 'system'; content: string }

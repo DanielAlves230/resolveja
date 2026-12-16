@@ -1,10 +1,12 @@
 import { agentConfig, modelSpecsFromEnv } from './agent/config.ts';
-import { checkDescription, cleanText } from './agent/guardrails.ts';
-import { createLogger, newTraceId } from './agent/log.ts';
-import { runTriageAgent } from './agent/loop.ts';
+import { checkDescription } from './agent/guardrails.ts';
+import { createLogger, newTraceId, usageLog } from './agent/log.ts';
 import { openAiCompatibleModel } from './agent/models.ts';
 import { createRouter } from './agent/router.ts';
 import { ruleBasedTriage } from './agent/rules.ts';
+import { cleanText } from './agent/text.ts';
+import { runTriageAgent } from './agent/triage.ts';
+import { catalogSource } from './catalog-source.ts';
 import { authenticate, CORS, json, withinRateLimit, type HandlerDeps } from './http.ts';
 
 export { resetRateLimit, type HandlerDeps } from './http.ts';
@@ -47,19 +49,20 @@ export async function handleTriage(req: Request, deps: HandlerDeps): Promise<Res
   const models = deps.models ?? modelSpecsFromEnv(deps.env).map((spec) => openAiCompatibleModel(spec, deps.fetchImpl));
   if (models.length > 0) {
     try {
-      const run = await runTriageAgent({ description: description.value, address }, { router: createRouter(models, log), log });
+      const run = await runTriageAgent({ description: description.value, address }, { router: createRouter(models, log), log, source: catalogSource });
       const ms = Date.now() - started;
       log('triage_done', {
         source: 'ia',
         model: run.model,
         steps: run.steps,
         tool_calls: run.toolCalls,
+        ...usageLog(run.usage),
         ms,
-        category: run.triage.category,
-        urgency: run.triage.urgency,
-        out_of_scope: run.triage.outOfScope,
+        category: run.value.category,
+        urgency: run.value.urgency,
+        out_of_scope: run.value.outOfScope,
       });
-      return json(200, { triage: run.triage, meta: { source: 'ia', model: run.model, steps: run.steps, ms, trace } });
+      return json(200, { triage: run.value, meta: { source: 'ia', model: run.model, steps: run.steps, ms, trace } });
     } catch (err) {
       log('agent_failed', { error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
     }
@@ -69,7 +72,7 @@ export async function handleTriage(req: Request, deps: HandlerDeps): Promise<Res
 
   // Plano B: sem modelo disponível, a triagem por palavras-chave responde.
   try {
-    const triage = ruleBasedTriage(description.value);
+    const triage = await ruleBasedTriage(description.value, catalogSource);
     const ms = Date.now() - started;
     log('triage_done', { source: 'regras', ms, category: triage.category, urgency: triage.urgency });
     return json(200, { triage, meta: { source: 'regras', model: null, steps: 0, ms, trace } });

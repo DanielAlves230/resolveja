@@ -1,4 +1,4 @@
-// Gerado por scripts/generate-catalog.ts a partir de src/data.ts. Não edite à mão: rode `npm run catalog`.
+// Gerado por backend/generate-catalog.ts a partir de frontend/src/data.ts. Não edite à mão: rode `npm run catalog`.
 export const catalog = {
  "categories": [
   {
@@ -2934,4 +2934,4 @@ export const catalog = {
  ]
 };
 
-export type CatalogProfessional = (typeof catalog.professionals)[number];
+export const categories = catalog.categories;

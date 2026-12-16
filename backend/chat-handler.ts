@@ -1,10 +1,11 @@
 import { ruleBasedTriage } from './agent/rules.ts';
-import { runChatAgent, sanitizeHistory, type ChatCard } from './agent/chat.ts';
+import { runChatAgent, sanitizeHistory, type ChatReply } from './agent/chat.ts';
 import { chatConfig, modelSpecsFromEnv } from './agent/config.ts';
-import { cleanText } from './agent/guardrails.ts';
-import { createLogger, newTraceId } from './agent/log.ts';
+import { createLogger, newTraceId, usageLog } from './agent/log.ts';
 import { openAiCompatibleModel } from './agent/models.ts';
 import { createRouter } from './agent/router.ts';
+import { cleanText } from './agent/text.ts';
+import { catalogSource } from './catalog-source.ts';
 import { authenticate, CORS, json, withinRateLimit, type HandlerDeps } from './http.ts';
 
 /**
@@ -15,8 +16,8 @@ import { authenticate, CORS, json, withinRateLimit, type HandlerDeps } from './h
  */
 
 /** Plano B sem IA: se a mensagem parece um problema, usa a triagem por palavras-chave. */
-function fallbackReply(lastMessage: string): { reply: string; cards: ChatCard[] } {
-  const t = ruleBasedTriage(lastMessage);
+async function fallbackReply(lastMessage: string): Promise<ChatReply> {
+  const t = await ruleBasedTriage(lastMessage, catalogSource);
   if (t.outOfScope || !t.category) {
     return {
       reply: 'O assistente está fora do ar agora. Enquanto isso, você pode buscar o serviço na aba Início.',
@@ -59,10 +60,10 @@ export async function handleChat(req: Request, deps: HandlerDeps): Promise<Respo
   const models = deps.models ?? modelSpecsFromEnv(deps.env).map((spec) => openAiCompatibleModel(spec, deps.fetchImpl));
   if (models.length > 0) {
     try {
-      const run = await runChatAgent(history.value, { router: createRouter(models, log), log, previousReply });
+      const run = await runChatAgent(history.value, { router: createRouter(models, log), log, source: catalogSource, previousReply });
       const ms = Date.now() - started;
-      log('chat_done', { source: 'ia', model: run.model, steps: run.steps, tool_calls: run.toolCalls, cards: run.cards.length, ms });
-      return json(200, { reply: run.reply, cards: run.cards, meta: { source: 'ia', model: run.model, steps: run.steps, ms, trace } });
+      log('chat_done', { source: 'ia', model: run.model, steps: run.steps, tool_calls: run.toolCalls, cards: run.value.cards.length, ...usageLog(run.usage), ms });
+      return json(200, { ...run.value, meta: { source: 'ia', model: run.model, steps: run.steps, ms, trace } });
     } catch (err) {
       log('agent_failed', { error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) });
     }
@@ -71,7 +72,7 @@ export async function handleChat(req: Request, deps: HandlerDeps): Promise<Respo
   }
 
   try {
-    const { reply, cards } = fallbackReply(last);
+    const { reply, cards } = await fallbackReply(last);
     const ms = Date.now() - started;
     log('chat_done', { source: 'regras', cards: cards.length, ms });
     return json(200, { reply, cards, meta: { source: 'regras', model: null, steps: 0, ms, trace } });

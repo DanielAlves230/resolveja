@@ -1,6 +1,8 @@
-import { catalog } from '../catalog.ts';
+import { categories } from '../catalog.ts';
 import { agentConfig } from './config.ts';
-import { norm, searchProfessionals } from './tools.ts';
+import { norm } from './tools/categories.ts';
+import { rank } from './tools/search-professionals.ts';
+import type { ProfessionalSource } from './tools/types.ts';
 import type { Triage, Urgency } from './types.ts';
 
 /**
@@ -37,11 +39,11 @@ function has(text: string, term: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${escaped}${stem ? '' : '(s|es)?(?![a-z0-9])'}`).test(text);
 }
 
-export function ruleBasedTriage(description: string): Triage {
+export async function ruleBasedTriage(description: string, source: ProfessionalSource): Promise<Triage> {
   const text = norm(description);
 
   let best: { category: string; score: number } = { category: '', score: 0 };
-  for (const cat of catalog.categories) {
+  for (const cat of categories) {
     const terms = [...(KEYWORDS[cat.name] ?? []), ...cat.specialties.map(norm)];
     const score = terms.filter((t) => has(text, t)).length;
     if (score > best.score) best = { category: cat.name, score };
@@ -74,13 +76,11 @@ export function ruleBasedTriage(description: string): Triage {
     };
   }
 
-  const specialty = catalog.categories.find((c) => c.name === best.category)?.specialties.find((s) => has(text, norm(s)));
+  const specialty = categories.find((c) => c.name === best.category)?.specialties.find((s) => has(text, norm(s)));
   const urgent = urgency === 'alta' || urgency === 'emergencia';
-  const search = searchProfessionals(
-    { category: best.category, specialty, available_today: urgent || undefined },
-    { seenProIds: new Set() },
-  );
-  const found = search.professionals?.slice(0, agentConfig.maxRecommendations) ?? [];
+  const pros = await source.byCategory(best.category);
+  const ranked = rank(pros, { specialty, available_today: urgent });
+  const found = (ranked.length ? ranked : rank(pros, { specialty })).slice(0, agentConfig.maxRecommendations);
 
   return {
     outOfScope: false,
@@ -88,9 +88,6 @@ export function ruleBasedTriage(description: string): Triage {
     urgency,
     summary: description.length > 300 ? `${description.slice(0, 297)}...` : description,
     safetyTip,
-    professionals: found.map((p) => ({
-      id: p.id,
-      reason: `${p.specialty}, ${p.distance_km.toFixed(1).replace('.', ',')} km${p.available_today ? ', disponível hoje' : ''}`,
-    })),
+    professionals: found.map((p) => ({ id: p.id, reason: `${p.specialty}${p.availableToday ? ', disponível hoje' : ''}` })),
   };
 }

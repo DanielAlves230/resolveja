@@ -36,7 +36,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const source =
     '// Gerado por backend/generate-catalog.ts a partir de frontend/src/data.ts. Não edite à mão: rode `npm run catalog`.\n' +
     `export const catalog = ${JSON.stringify(catalog, null, 1)};\n\n` +
-    'export type CatalogProfessional = (typeof catalog.professionals)[number];\n';
+    'export const categories = catalog.categories;\n';
   writeFileSync(CATALOG_PATH, source);
   console.log(`Catálogo gerado: ${catalog.categories.length} categorias, ${catalog.professionals.length} profissionais.`);
 }
