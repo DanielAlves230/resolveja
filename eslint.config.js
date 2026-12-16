@@ -1,10 +1,12 @@
-// https://docs.expo.dev/guides/using-eslint/
-const { defineConfig } = require('eslint/config');
-const expoConfig = require('eslint-config-expo/flat');
+import { defineConfig } from 'eslint/config';
+import expoConfig from 'eslint-config-expo/flat.js';
 
-module.exports = defineConfig([
+export default defineConfig([
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/.expo/**', '.vercel/**', 'playwright-report/**', 'test-results/**'] },
   expoConfig,
   {
-    ignores: ['dist/*'],
+    // O backend, os testes e os evals rodam direto no Node, com a extensão .ts nos imports.
+    files: ['backend/**/*.ts', 'tests/**/*.ts', 'evals/**/*.ts', 'e2e/**/*.ts'],
+    rules: { 'no-console': 'off' },
   },
 ]);

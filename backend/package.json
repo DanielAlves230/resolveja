@@ -1,0 +1,12 @@
+{
+  "name": "@resolveja/backend",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}

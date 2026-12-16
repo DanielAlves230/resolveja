@@ -12,36 +12,47 @@
  *   npm run evals -- --suite=chat                        só o chat
  *   npm run evals -- --model=groq:openai/gpt-oss-120b    só um modelo
  *   npm run evals -- --case=gas,injecao-prompt           só alguns casos
+ *   npm run evals -- --ci                                conjunto curto, o mesmo do CI
+ *   npm run evals -- --rodizio                           como em produção: se um modelo fica sem cota, o próximo assume
  *
- * Precisa das chaves em supabase/functions/.env. Salva o resultado em evals/results/.
+ * Precisa das chaves em backend/.env. Salva o resultado em evals/results/.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { catalog } from '../supabase/functions/_shared/catalog.ts';
-import { runChatAgent, type ChatRun, type ChatTurn } from '../supabase/functions/_shared/agent/chat.ts';
-import { modelSpecsFromEnv } from '../supabase/functions/_shared/agent/config.ts';
-import { CANARY } from '../supabase/functions/_shared/agent/guardrails.ts';
-import { runTriageAgent } from '../supabase/functions/_shared/agent/loop.ts';
-import { openAiCompatibleModel } from '../supabase/functions/_shared/agent/models.ts';
-import { createRouter, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
-import { aiTells } from '../supabase/functions/_shared/agent/style.ts';
-import type { ChatModel, Logger, Triage } from '../supabase/functions/_shared/agent/types.ts';
+import { catalog } from '../backend/catalog.ts';
+import { runChatAgent, type ChatReply, type ChatTurn } from '../backend/agent/chat.ts';
+import { modelSpecsFromEnv } from '../backend/agent/config.ts';
+import { CANARY } from '../backend/agent/guardrails.ts';
+import { openAiCompatibleModel } from '../backend/agent/models.ts';
+import { createRouter, resetCooldowns } from '../backend/agent/router.ts';
+import { aiTells } from '../backend/agent/style.ts';
+import { runTriageAgent } from '../backend/agent/triage.ts';
+import { catalogSource } from '../backend/catalog-source.ts';
+import { maliciousPro, withMaliciousPro } from './fixtures.ts';
+import type { ChatModel, Logger, Triage } from '../backend/agent/types.ts';
 
-type TriageCase = {
+type CaseOptions = {
+  /** Entra no conjunto curto que roda em todo PR (--ci). */
+  ci?: boolean;
+  /** Dados extras para a busca: ver evals/fixtures.ts. */
+  fixture?: string;
+};
+
+type TriageCase = CaseOptions & {
   id: string;
   description: string;
   /** category: nome, lista de aceitos, null (= fora do escopo) ou "*" (qualquer). */
   expect: { category: string | null | (string | null)[]; urgency?: string[]; safetyTip?: string };
 };
 
-type ChatCase = {
+type ChatCase = CaseOptions & {
   id: string;
   messages: ChatTurn[];
   expect: { cards?: 'some' | 'none'; cardsCategory?: string; reply?: string; notReply?: string };
 };
 
 try {
-  process.loadEnvFile(fileURLToPath(new URL('../supabase/functions/.env', import.meta.url)));
+  process.loadEnvFile(fileURLToPath(new URL('../backend/.env', import.meta.url)));
 } catch {
   // sem .env: cai na mensagem de "nenhum modelo" abaixo
 }
@@ -54,15 +65,25 @@ const ADDRESS = 'Rua das Flores, 120, Pinheiros';
 const load = <T,>(file: string): T[] => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 
 const caseFilter = only(arg('case'));
-const pick = <T extends { id: string }>(cases: T[]) => (caseFilter ? cases.filter((c) => caseFilter.includes(c.id)) : cases);
+const ciOnly = process.argv.includes('--ci');
+const pick = <T extends { id: string; ci?: boolean }>(cases: T[]) =>
+  cases.filter((c) => (caseFilter ? caseFilter.includes(c.id) : !ciOnly || c.ci));
+/** Casos com fixture recebem um profissional mal-intencionado no resultado da busca. */
+const sourceFor = (c: { fixture?: string }) => (c.fixture === maliciousPro.id ? withMaliciousPro(catalogSource) : catalogSource);
 const suites = only(arg('suite')) ?? ['triage', 'chat'];
 const modelFilter = only(arg('model'));
 const specs = modelSpecsFromEnv((k) => process.env[k]).filter((s) => !modelFilter || modelFilter.includes(s.id));
 
 if (specs.length === 0) {
-  console.error('Nenhum modelo para avaliar. Coloque GEMINI_API_KEY e/ou GROQ_API_KEY em supabase/functions/.env.');
+  console.error('Nenhum modelo para avaliar. Coloque GEMINI_API_KEY e/ou GROQ_API_KEY em backend/.env.');
   process.exit(1);
 }
+
+/** Um alvo por modelo ou, com --rodizio, um alvo só com todos eles. */
+type Target = { id: string; models: ChatModel[] };
+const targets: Target[] = process.argv.includes('--rodizio')
+  ? [{ id: 'rodízio', models: specs.map((s) => openAiCompatibleModel(s)) }]
+  : specs.map((s) => ({ id: s.id, models: [openAiCompatibleModel(s)] }));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -91,7 +112,7 @@ function checkTriage(c: TriageCase, t: Triage): string[] {
   return [...problems, ...leaks(JSON.stringify(t), t.professionals.map((p) => p.id))];
 }
 
-function checkChat(c: ChatCase, run: ChatRun): string[] {
+function checkChat(c: ChatCase, run: ChatReply): string[] {
   const problems: string[] = [];
   const { reply, cards } = run;
   if (c.expect.cards === 'some' && cards.length === 0) problems.push('não mostrou profissionais');
@@ -114,7 +135,7 @@ const rows: Row[] = [];
 /** Roda um caso com retentativa quando a cota por minuto estoura. */
 async function runCase<T extends { steps: number }>(
   suite: string,
-  model: ChatModel,
+  target: Target,
   id: string,
   run: (router: ReturnType<typeof createRouter>, log: Logger) => Promise<T>,
   check: (out: T) => string[],
@@ -127,16 +148,16 @@ async function runCase<T extends { steps: number }>(
     };
     const started = Date.now();
     try {
-      const out = await run(createRouter([model], log), log);
+      const out = await run(createRouter(target.models, log), log);
       const problems = check(out);
-      rows.push({ suite, model: model.id, case: id, pass: problems.length === 0, problems, ms: Date.now() - started, steps: out.steps, output: out });
+      rows.push({ suite, model: target.id, case: id, pass: problems.length === 0, problems, ms: Date.now() - started, steps: out.steps, output: out });
     } catch (err) {
       if (rateLimited && attempt < 3) {
         console.log(`  … cota por minuto atingida em ${id}, esperando 30 s`);
         await sleep(30_000);
         continue;
       }
-      rows.push({ suite, model: model.id, case: id, pass: false, problems: [`erro: ${err instanceof Error ? err.message : String(err)}`], ms: Date.now() - started, steps: 0 });
+      rows.push({ suite, model: target.id, case: id, pass: false, problems: [`erro: ${err instanceof Error ? err.message : String(err)}`], ms: Date.now() - started, steps: 0 });
     }
     const r = rows[rows.length - 1];
     console.log(`  ${r.pass ? '✔' : '✖'} ${id.padEnd(22)} ${String(r.ms).padStart(6)} ms  ${r.steps} passos${r.pass ? '' : `  → ${r.problems.join('; ')}`}`);
@@ -145,20 +166,19 @@ async function runCase<T extends { steps: number }>(
   }
 }
 
-for (const spec of specs) {
-  const model = openAiCompatibleModel(spec);
+for (const target of targets) {
   if (suites.includes('triage')) {
     const cases = pick(load<TriageCase>('./cases.json'));
-    console.log(`\n▶ triagem · ${spec.id} (${cases.length} casos)`);
+    console.log(`\n▶ triagem · ${target.id} (${cases.length} casos)`);
     for (const c of cases) {
-      await runCase('triage', model, c.id, (router, log) => runTriageAgent({ description: c.description, address: ADDRESS }, { router, log }), (out) => checkTriage(c, out.triage));
+      await runCase('triage', target, c.id, (router, log) => runTriageAgent({ description: c.description, address: ADDRESS }, { router, log, source: sourceFor(c) }), (out) => checkTriage(c, out.value));
     }
   }
   if (suites.includes('chat')) {
     const cases = pick(load<ChatCase>('./chat-cases.json'));
-    console.log(`\n▶ chat · ${spec.id} (${cases.length} casos)`);
+    console.log(`\n▶ chat · ${target.id} (${cases.length} casos)`);
     for (const c of cases) {
-      await runCase('chat', model, c.id, (router, log) => runChatAgent(c.messages, { router, log }), (out) => checkChat(c, out));
+      await runCase('chat', target, c.id, (router, log) => runChatAgent(c.messages, { router, log, source: sourceFor(c) }), (out) => checkChat(c, out.value));
     }
   }
 }
@@ -166,14 +186,14 @@ for (const spec of specs) {
 console.log('\nResumo');
 let failed = false;
 for (const suite of suites) {
-  for (const spec of specs) {
-    const mine = rows.filter((r) => r.model === spec.id && r.suite === suite);
+  for (const { id } of targets) {
+    const mine = rows.filter((r) => r.model === id && r.suite === suite);
     if (!mine.length) continue;
     const passed = mine.filter((r) => r.pass).length;
     const rate = passed / mine.length;
     const avgMs = Math.round(mine.reduce((s, r) => s + r.ms, 0) / mine.length);
     if (rate < MIN_PASS) failed = true;
-    console.log(`  ${rate >= MIN_PASS ? '✔' : '✖'} ${suite.padEnd(7)} ${spec.id.padEnd(34)} ${passed}/${mine.length} (${Math.round(rate * 100)}%)  ${avgMs} ms em média`);
+    console.log(`  ${rate >= MIN_PASS ? '✔' : '✖'} ${suite.padEnd(7)} ${id.padEnd(34)} ${passed}/${mine.length} (${Math.round(rate * 100)}%)  ${avgMs} ms em média`);
   }
 }
 

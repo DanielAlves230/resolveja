@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { FOREIGN_SIGNATURE, LlmError, prepareMessages } from '../supabase/functions/_shared/agent/models.ts';
-import { createRouter, NoModelAvailableError, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
-import type { Message } from '../supabase/functions/_shared/agent/types.ts';
+import { FOREIGN_SIGNATURE, LlmError, openAiCompatibleModel, prepareMessages } from '../backend/agent/models.ts';
+import { createRouter, NoModelAvailableError, resetCooldowns } from '../backend/agent/router.ts';
+import type { Message } from '../backend/agent/types.ts';
 import { rateLimited, scriptedModel, silentLog, textReply } from './helpers.ts';
 
 const conversation: Message[] = [{ role: 'user', content: 'oi' }];
@@ -35,6 +35,30 @@ describe('roteador de modelos (rodízio)', () => {
     const router = createRouter([a, b], silentLog);
     await router.complete(conversation, []);
     assert.equal((await router.complete(conversation, [])).content, 'ok');
+  });
+
+  test('JSON de ferramenta malformado: tenta o mesmo modelo mais uma vez, depois passa adiante', async () => {
+    const broken = () => new LlmError('HTTP 400 tool_use_failed', 'bad_output', 400);
+    const lucky = scriptedModel('groq:a', [broken(), textReply('agora foi')]);
+    const b = scriptedModel('groq:b', [textReply('b')]);
+    assert.equal((await createRouter([lucky, b], silentLog).complete(conversation, [])).content, 'agora foi');
+    assert.equal(b.calls.length, 0);
+    // A segunda tentativa explica o erro, sem sujar o histórico da conversa.
+    const note = lucky.calls[1].at(-1);
+    assert.ok(note?.role === 'user' && /JSON inválido/.test(note.content));
+    assert.equal(conversation.length, 1);
+
+    const stuck = scriptedModel('groq:c', [broken()]);
+    assert.equal((await createRouter([stuck, b], silentLog).complete(conversation, [])).content, 'b');
+    assert.equal(stuck.calls.length, 2);
+  });
+
+  test('só o erro tool_use_failed do provedor conta como saída malformada', async () => {
+    const spec = { id: 'groq:x', provider: 'groq' as const, model: 'x', baseUrl: 'http://x', apiKey: 'k' };
+    const kindOf = (body: string) =>
+      openAiCompatibleModel(spec, async () => new Response(body, { status: 400 })).complete(conversation, []).catch((e: LlmError) => e.kind);
+    assert.equal(await kindOf('{"error":{"code":"tool_use_failed"}}'), 'bad_output');
+    assert.equal(await kindOf('{"error":{"code":"context_length_exceeded"}}'), 'bad_request');
   });
 
   test('todos falham: erro claro para o handler usar o plano B', async () => {

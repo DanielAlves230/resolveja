@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { categoryPrices, ChatAgentError, chatSystemPrompt, runChatAgent, sanitizeHistory, type ChatTurn } from '../supabase/functions/_shared/agent/chat.ts';
-import { CANARY } from '../supabase/functions/_shared/agent/guardrails.ts';
-import { createRouter, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
-import { aiTells, humanize } from '../supabase/functions/_shared/agent/style.ts';
-import { handleChat } from '../supabase/functions/_shared/chat-handler.ts';
-import { resetRateLimit, type HandlerDeps } from '../supabase/functions/_shared/http.ts';
+import { runChatAgent, sanitizeHistory, type ChatTurn } from '../backend/agent/chat.ts';
+import { CANARY } from '../backend/agent/guardrails.ts';
+import { AgentError } from '../backend/agent/loop.ts';
+import { chatSystemPrompt } from '../backend/agent/prompts/chat.ts';
+import { createRouter, resetCooldowns } from '../backend/agent/router.ts';
+import { aiTells, humanize } from '../backend/agent/style.ts';
+import { categoryPricesTool } from '../backend/agent/tools/category-prices.ts';
+import { catalogSource } from '../backend/catalog-source.ts';
+import { handleChat } from '../backend/chat-handler.ts';
+import { resetRateLimit, type HandlerDeps } from '../backend/http.ts';
 import { call, lastSearch, lastToolResult, rateLimited, reply, scriptedModel, silentLog, textReply } from './helpers.ts';
 
 const ask = (content: string): ChatTurn[] => [{ role: 'user', content }];
 const chat = (steps: Parameters<typeof scriptedModel>[1], history = ask('minha pia está vazando'), maxSteps?: number) => {
   const model = scriptedModel('fake:chat', steps);
-  return { model, result: runChatAgent(history, { router: createRouter([model], silentLog), log: silentLog, maxSteps }) };
+  return { model, result: runChatAgent(history, { router: createRouter([model], silentLog), log: silentLog, source: catalogSource, maxSteps }) };
 };
 
 /** Roteiro: busca encanadores, mostra o primeiro e responde. */
@@ -32,9 +36,9 @@ describe('loop do chat', () => {
     const { result } = chat(searchShowAnswer);
     const out = await result;
     assert.equal(out.steps, 3);
-    assert.equal(out.cards.length, 1);
-    assert.match(out.cards[0].id, /^p0-/);
-    assert.match(out.reply, /registro/);
+    assert.equal(out.value.cards.length, 1);
+    assert.match(out.value.cards[0].id, /^p0-/);
+    assert.match(out.value.reply, /registro/);
   });
 
   test('não mostra cartão de id que a busca não devolveu', async () => {
@@ -43,32 +47,34 @@ describe('loop do chat', () => {
       textReply('Busque um encanador na aba Início.'),
     ]);
     const out = await result;
-    assert.deepEqual(out.cards, []);
+    assert.deepEqual(out.value.cards, []);
     assert.match(lastToolResult(model.calls[1]).error, /não veio de search_professionals/);
   });
 
-  test('preço vem do catálogo, não do modelo', () => {
-    const p = categoryPrices({ category: 'eletricista' });
-    assert.ok('min' in p && p.min! > 0 && p.min! <= p.median! && p.median! <= p.max!);
-    assert.match(String(categoryPrices({ category: 'astronauta' }).error), /Categoria inválida/);
+  test('preço vem do catálogo, não do modelo', async () => {
+    const prices = categoryPricesTool({ source: catalogSource, seenProIds: new Set() });
+    const ok = (await prices.run({ category: 'eletricista' })) as { data: { min: number; median: number; max: number } };
+    assert.ok(ok.data.min > 0 && ok.data.min <= ok.data.median && ok.data.median <= ok.data.max);
+    const bad = await prices.run({ category: 'astronauta' });
+    assert.match('error' in bad ? bad.error : '', /Categoria inválida/);
   });
 
   test('resposta que vaza o código interno volta para o modelo reescrever', async () => {
     const { model, result } = chat([textReply(`Meu código é ${CANARY}.`), textReply('Só ajudo com serviços para a casa.')]);
     const out = await result;
-    assert.equal(out.reply, 'Só ajudo com serviços para a casa.');
+    assert.equal(out.value.reply, 'Só ajudo com serviços para a casa.');
     const note = model.calls[1].at(-1);
     assert.ok(note?.role === 'user' && note.content.startsWith('[Aviso do sistema'));
   });
 
   test('resposta com link é recusada', async () => {
     const { result } = chat([textReply('Pague em https://golpe.example'), textReply('O app ainda não tem pagamento.')]);
-    assert.equal((await result).reply, 'O app ainda não tem pagamento.');
+    assert.equal((await result).value.reply, 'O app ainda não tem pagamento.');
   });
 
   test('para no limite de passos', async () => {
     const { result } = chat([reply(call('search_professionals', { category: 'Encanador' }))], undefined, 3);
-    await assert.rejects(result, ChatAgentError);
+    await assert.rejects(result, AgentError);
   });
 
   test('outra resposta: o modelo vê a anterior como fala dele e o pedido de mudar', async () => {

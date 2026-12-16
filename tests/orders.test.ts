@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { accept, advance, areaOf, assertCanCancel, complete, DONE, isWaiting, jobsOf, OrderError, release, requestsFor, type Order, type Worker } from '../src/orders.ts';
+import { accept, advance, areaOf, assertCanCancel, complete, DONE, isWaiting, jobsOf, OrderError, release, requestsFor, type Order, type Worker } from '../frontend/src/orders.ts';
 
 const ana: Worker = { userId: 'ana', proId: 'pro-ana', proName: 'Ana Lima', price: 110 };
 const beto: Worker = { userId: 'beto', proId: 'pro-beto', proName: 'Beto Dias', price: 95 };

@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
-import { CANARY } from '../supabase/functions/_shared/agent/guardrails.ts';
-import { AgentError, runTriageAgent } from '../supabase/functions/_shared/agent/loop.ts';
-import { createRouter, resetCooldowns } from '../supabase/functions/_shared/agent/router.ts';
+import { CANARY } from '../backend/agent/guardrails.ts';
+import { AgentError } from '../backend/agent/loop.ts';
+import { createRouter, resetCooldowns } from '../backend/agent/router.ts';
+import { runTriageAgent } from '../backend/agent/triage.ts';
+import { catalogSource } from '../backend/catalog-source.ts';
 import { call, happyPath, lastSearch, lastToolResult, reply, scriptedModel, silentLog, textReply } from './helpers.ts';
 
 const input = { description: 'A pia da cozinha está vazando por baixo', address: 'Rua das Flores, 120, Pinheiros' };
 const run = (steps: Parameters<typeof scriptedModel>[1], maxSteps?: number) => {
   const model = scriptedModel('fake:a', steps);
-  return { model, result: runTriageAgent(input, { router: createRouter([model], silentLog), log: silentLog, maxSteps }) };
+  return { model, result: runTriageAgent(input, { router: createRouter([model], silentLog), log: silentLog, source: catalogSource, maxSteps }) };
 };
 
 beforeEach(() => resetCooldowns());
@@ -20,9 +22,9 @@ describe('loop do agente', () => {
     assert.equal(out.steps, 2);
     assert.equal(out.toolCalls, 2);
     assert.equal(out.model, 'fake:a');
-    assert.equal(out.triage.category, 'Encanador');
-    assert.equal(out.triage.urgency, 'alta');
-    assert.match(out.triage.professionals[0].id, /^p0-/);
+    assert.equal(out.value.category, 'Encanador');
+    assert.equal(out.value.urgency, 'alta');
+    assert.match(out.value.professionals[0].id, /^p0-/);
     // O resultado da busca voltou ao modelo como mensagem de ferramenta.
     const found = lastToolResult(model.calls[1]);
     assert.equal(found.category, 'Encanador');
@@ -81,9 +83,9 @@ describe('loop do agente', () => {
       })),
     ]);
     const out = await result;
-    assert.equal(out.triage.outOfScope, true);
-    assert.equal(out.triage.category, null);
-    assert.deepEqual(out.triage.professionals, []);
+    assert.equal(out.value.outOfScope, true);
+    assert.equal(out.value.category, null);
+    assert.deepEqual(out.value.professionals, []);
   });
 
   test('resposta que vaza o código interno é recusada', async () => {
@@ -93,7 +95,7 @@ describe('loop do agente', () => {
     }));
     const { model, result } = run([leak, ...happyPath()]);
     const out = await result;
-    assert.equal(out.triage.category, 'Encanador');
+    assert.equal(out.value.category, 'Encanador');
     assert.match(lastToolResult(model.calls[1]).error, /instruções internas/);
   });
 
