@@ -13,12 +13,35 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Line, Path, Text as SvgText } from 'react-native-svg';
-import { colors, fonts, MAX_APP_WIDTH, radius } from './theme';
+import { colors, FORM_WIDTH, fonts, MAX_APP_WIDTH, PAGE_WIDTH, radius, SIDEBAR_WIDTH, WIDE_FROM } from './theme';
 
-/** Largura útil do app: a da tela, limitada a MAX_APP_WIDTH no navegador. */
+/** Verdadeiro no navegador de computador, onde o app usa o menu lateral e a tela toda. */
+export function useWide() {
+  const { width } = useWindowDimensions();
+  return Platform.OS === 'web' && width >= WIDE_FROM;
+}
+
+/** Largura útil do app: a da tela, menos o menu lateral no computador; em janelas estreitas, a de um celular. */
 export function useAppWidth() {
   const { width } = useWindowDimensions();
-  return Platform.OS === 'web' ? Math.min(width, MAX_APP_WIDTH) : width;
+  const wide = useWide();
+  if (Platform.OS !== 'web') return width;
+  return wide ? width - SIDEBAR_WIDTH : Math.min(width, MAX_APP_WIDTH);
+}
+
+/** No computador, centraliza o conteúdo e limita a largura. No celular, não muda nada. */
+export function usePage(maxWidth: number = PAGE_WIDTH): ViewStyle | undefined {
+  return useWide() ? { width: '100%', maxWidth, alignSelf: 'center', paddingHorizontal: 40 } : undefined;
+}
+
+/** Cartões em uma coluna no celular e em duas no computador. */
+export function Grid({ children, gap = 10 }: { children: React.ReactNode; gap?: number }) {
+  const wide = useWide();
+  return (
+    <View style={wide ? styles.gridWide : { gap }}>
+      {React.Children.map(children, (child) => <View style={wide && styles.gridItem}>{child}</View>)}
+    </View>
+  );
 }
 
 /* ---------- Ícones (traço 24×24) ---------- */
@@ -46,6 +69,9 @@ export const icons = {
   sparkle: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z',
   send: 'M4 12l16-8-6 16-3-7zM11 13l9-9',
   chat: 'M4 5h16v11H9l-5 4z',
+  stop: 'M7 7h10v10H7z',
+  download: 'M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14',
+  refresh: 'M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5',
 };
 
 export function Icon({
@@ -80,6 +106,30 @@ export function Tape({ height = 28 }: { height?: number }) {
   }
   return (
     <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ height, backgroundColor: colors.tape, overflow: 'hidden' }}>
+      <Svg width={width} height={height}>{marks}</Svg>
+    </View>
+  );
+}
+
+/** A mesma trena, na vertical: a borda do menu lateral no computador. */
+export function SideTape({ width = 26 }: { width?: number }) {
+  const { height } = useWindowDimensions();
+  const marks: React.ReactNode[] = [];
+  for (let i = 1; i * 7 < height; i++) {
+    const y = i * 7;
+    const cm = i % 10 === 0;
+    const w = cm ? width * 0.62 : i % 5 === 0 ? width * 0.4 : width * 0.24;
+    marks.push(<Line key={i} y1={y} y2={y} x1={width} x2={width - w} stroke={colors.ink} strokeWidth={cm ? 1.6 : 1} />);
+    if (cm) {
+      marks.push(
+        <SvgText key={`n${i}`} x={width - w} y={y - 3} fontSize={11} fontFamily={fonts.numeral} fill={colors.ink}>
+          {String(i / 10)}
+        </SvgText>,
+      );
+    }
+  }
+  return (
+    <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden pointerEvents="none" style={[styles.sideTape, { width }]}>
       <Svg width={width} height={height}>{marks}</Svg>
     </View>
   );
@@ -286,9 +336,15 @@ export function SectionTitle({ title, aside }: { title: string; aside?: string }
   );
 }
 
+/** Barra de ações no fim da tela. No computador, os botões acompanham a largura do conteúdo. */
 export function Footer({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
-  return <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>{children}</View>;
+  const page = usePage(FORM_WIDTH);
+  return (
+    <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+      <View style={[styles.footerRow, page]}>{children}</View>
+    </View>
+  );
 }
 
 /** Escolha de uma opção entre várias, em "pílulas" que quebram linha. */
@@ -316,9 +372,21 @@ export function ChoiceChips({
   );
 }
 
-/** Topo amarelo das abas, com a trena na borda. */
+/** Topo das abas: amarelo com a trena no celular; no computador, o amarelo já está no menu lateral. */
 export function TabHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: React.ReactNode }) {
   const insets = useSafeAreaInsets();
+  const page = usePage();
+  if (page) {
+    return (
+      <View style={[styles.tabHeaderWide, page]}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={text.hero} accessibilityRole="header">{title}</Text>
+          {!!subtitle && <Text style={styles.tabHeaderSub}>{subtitle}</Text>}
+        </View>
+        {right}
+      </View>
+    );
+  }
   return (
     <View>
       <View style={[styles.tabHeader, { paddingTop: insets.top + 16 }]}>
@@ -365,6 +433,8 @@ export function TabBar<T extends string>({ items, value, onChange }: { items: Ta
 /* ---------- Estilos compartilhados ---------- */
 
 export const text = StyleSheet.create({
+  /** Título das telas no computador. */
+  hero: { fontFamily: fonts.display, fontSize: 52, lineHeight: 54, color: colors.ink },
   display: { fontFamily: fonts.display, fontSize: 38, lineHeight: 40, color: colors.ink },
   title: { fontFamily: fonts.title, fontSize: 30, lineHeight: 33, color: colors.ink },
   h2: { fontFamily: fonts.title, fontSize: 22, lineHeight: 26, color: colors.ink },
@@ -418,6 +488,7 @@ const styles = StyleSheet.create({
   },
   chipText: { fontFamily: fonts.semi, fontSize: 14, color: colors.ink },
   tabHeader: { backgroundColor: colors.tape, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  tabHeaderWide: { paddingTop: 36, paddingBottom: 4, flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   tabHeaderSub: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22, color: colors.ink },
   tabBar: {
     flexDirection: 'row', backgroundColor: colors.paper, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8,
@@ -431,6 +502,10 @@ const styles = StyleSheet.create({
   tabLabel: { fontFamily: fonts.medium, fontSize: 12, color: colors.muted },
   footer: {
     backgroundColor: colors.paper, borderTopWidth: 1, borderTopColor: colors.line,
-    paddingHorizontal: 20, paddingTop: 14, flexDirection: 'row', gap: 10,
+    paddingHorizontal: 20, paddingTop: 14,
   },
+  footerRow: { flexDirection: 'row', gap: 10 },
+  gridWide: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', rowGap: 16 },
+  gridItem: { width: '49.2%' },
+  sideTape: { position: 'absolute', top: 0, bottom: 0, right: 0, overflow: 'hidden' },
 });

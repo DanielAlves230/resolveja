@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold, Barlow_700Bold } from '@expo-google-fonts/barlow';
@@ -10,8 +10,10 @@ import { BookingProvider } from './src/store';
 import { AuthProvider, useAuth } from './src/auth';
 import { LocalProvider, useLocal } from './src/local';
 import { LoginScreen, SignUpScreen } from './src/screens/AuthScreens';
+import { useWide } from './src/components';
+import { Sidebar } from './src/Sidebar';
 import { colors, fonts, MAX_APP_WIDTH } from './src/theme';
-import type { RootStackParamList } from './src/navigation';
+import type { RootStackParamList, Tab } from './src/navigation';
 import MainScreen from './src/screens/MainScreen';
 import WorkFormScreen from './src/screens/WorkFormScreen';
 import ProfessionalsScreen from './src/screens/ProfessionalsScreen';
@@ -22,6 +24,12 @@ import TrackingScreen from './src/screens/TrackingScreen';
 import RateScreen from './src/screens/RateScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+/** Título da janela no navegador e no app instalado. */
+const documentTitle = {
+  formatter: (options: Record<string, unknown> | undefined) => (options?.title ? `${options.title} - ResolveJá` : 'ResolveJá'),
+};
 
 const navTheme = {
   ...DefaultTheme,
@@ -47,18 +55,19 @@ export default function App() {
     BarlowCondensed_800ExtraBold,
   });
 
+  const wide = useWide();
   if (!loaded) return <Loading />;
 
   return (
     <SafeAreaProvider>
       <View style={frame.page}>
-        <View style={frame.app}>
+        <View style={wide ? frame.wide : frame.app}>
           <AuthProvider>
             <LocalProvider>
               <BookingProvider>
-                <NavigationContainer theme={navTheme}>
+                <NavigationContainer ref={navigationRef} theme={navTheme} documentTitle={documentTitle}>
                   <StatusBar style="dark" />
-                  <RootNavigator />
+                  <Layout />
                 </NavigationContainer>
               </BookingProvider>
             </LocalProvider>
@@ -69,14 +78,42 @@ export default function App() {
   );
 }
 
-// No navegador de computador, o app aparece numa coluna de celular no meio da tela.
+// Em janelas estreitas do navegador, o app aparece numa coluna de celular no meio da tela.
 const frame = StyleSheet.create({
   page: Platform.OS === 'web' ? { flex: 1, backgroundColor: colors.ink, alignItems: 'center' } : { flex: 1 },
   app:
     Platform.OS === 'web'
       ? { flex: 1, width: '100%', maxWidth: MAX_APP_WIDTH, overflow: 'hidden', backgroundColor: colors.concrete, boxShadow: '0 0 40px rgba(0,0,0,0.35)' }
       : { flex: 1 },
+  wide: { flex: 1, width: '100%', backgroundColor: colors.concrete },
 });
+
+/** A aba aberta na tela Home. As outras telas ficam por cima, então a aba de origem continua marcada. */
+function useCurrentTab(): Tab {
+  const [tab, setTab] = useState<Tab>('home');
+  useEffect(
+    () =>
+      navigationRef.addListener('state', () => {
+        const home = navigationRef.getRootState()?.routes.find((r) => r.name === 'Home');
+        setTab((home?.params as RootStackParamList['Home'])?.tab ?? 'home');
+      }),
+    [],
+  );
+  return tab;
+}
+
+/** No computador, o menu lateral fica ao lado das telas; no celular, só as telas. */
+function Layout() {
+  const { user } = useAuth();
+  const wide = useWide();
+  const tab = useCurrentTab();
+  return (
+    <View style={{ flex: 1, flexDirection: 'row' }}>
+      {wide && user && <Sidebar tab={tab} onChange={(t) => navigationRef.navigate('Home', { tab: t }, { pop: true })} />}
+      <View style={{ flex: 1 }}><RootNavigator /></View>
+    </View>
+  );
+}
 
 function RootNavigator() {
   const { user, loading } = useAuth();
