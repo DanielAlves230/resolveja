@@ -117,6 +117,9 @@ O comando entra na sua conta do Vercel, cria o projeto, guarda as chaves de `bac
 
 No site público não há login no servidor, então cada visitante tem um limite: 30 pedidos de IA por dia, e outros sites não podem usar a API (`backend/http.ts`). Quando a cota do provedor acaba, o app responde pelo plano B. **Nunca** coloque chave de IA numa variável `EXPO_PUBLIC_*`, porque essas vão junto no app.
 
+### Publicar no GitHub Pages
+`npm run build:pages` monta o site em `dist/`, que vai para a branch `gh-pages` e aparece em https://danielalves230.github.io/resolveja/. O Pages só serve arquivos, sem backend, então lá a triagem com IA e o assistente ficam escondidos.
+
 ### Testes e evals
 - `npm test`: 91 testes do loop, do roteador, dos guardrails, do plano B, do chat, dos handlers e das regras de pedidos e conversas. Usam modelos falsos com respostas roteirizadas, então rodam sem chave e sem internet.
 - `npm run evals`: roda os 23 casos de triagem (`evals/cases.json`) e os 14 de chat (`evals/chat-cases.json`) contra **cada modelo real**, um de cada vez, e salva o resultado em `evals/results/`. Os casos incluem problemas comuns, pedidos fora do escopo e tentativas de prompt injection. É o que garante que trocar de Gemini para Groq não muda o comportamento. Para um modelo só: `npm run evals -- --model=groq:openai/gpt-oss-120b`. Para uma suíte só: `--suite=chat`.

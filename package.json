@@ -16,6 +16,7 @@
     "api": "npm run start -w backend --",
     "build:vercel": "node scripts/build-vercel.ts",
     "publicar": "node scripts/deploy-vercel.ts",
+    "build:pages": "node scripts/build-pages.ts",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit -p frontend && tsc --noEmit",
     "test": "node --test \"tests/**/*.test.ts\"",
