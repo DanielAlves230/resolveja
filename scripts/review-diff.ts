@@ -46,3 +46,8 @@ export function changedLines(file: DiffFile): Set<number> {
   }
   return lines;
 }
+
+/** Comentário que só levanta suspeita. Revisor que chuta faz as pessoas pararem de ler a revisão. */
+export function isGuess(body: string): boolean {
+  return /\b(verifi(que|car) se|garant(a|ir) que|confirm(e|ar) (que|se)|certifi(que|car)-?se|se algum arquivo|pode (fazer com que|causar|confundir|quebrar|ser removid[oa])|nunca é (usad|utilizad)[oa])\b/i.test(body);
+}

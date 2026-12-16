@@ -12,18 +12,26 @@ import { modelSpecsFromEnv } from '../backend/agent/config.ts';
 import { createLogger, newTraceId } from '../backend/agent/log.ts';
 import { runAgentLoop } from '../backend/agent/loop.ts';
 import { openAiCompatibleModel } from '../backend/agent/models.ts';
-import { createRouter } from '../backend/agent/router.ts';
+import { createRouter, NoModelAvailableError, type Router } from '../backend/agent/router.ts';
 import { cleanText } from '../backend/agent/text.ts';
 import type { Tool } from '../backend/agent/tools/types.ts';
-import { changedLines, reviewableFiles, splitInBatches, type DiffFile } from './review-diff.ts';
+import { changedLines, isGuess, reviewableFiles, splitInBatches, type DiffFile } from './review-diff.ts';
 
 type Comment = { path: string; line: number; body: string };
 type Review = { summary: string; comments: Comment[] };
 
-const MAX_STEPS = 6;
-/** Cabe no limite de 8 mil tokens por minuto do nível gratuito, com folga para o prompt e a resposta. */
-const BATCH_CHARS = 12_000;
-const MAX_BATCHES = 4;
+/**
+ * O nível gratuito aceita 7 mil tokens de entrada por minuto, e cada passo do loop
+ * reenvia a conversa inteira. Por isso o lote é pequeno e há limite para ler arquivos.
+ */
+const MAX_STEPS = 5;
+const BATCH_CHARS = 7_000;
+const MAX_BATCHES = 6;
+const READS_PER_BATCH = 2;
+const READ_LINES = 40;
+/** Espera quando todos os modelos estão sem cota no minuto. */
+const QUOTA_WAIT_MS = 62_000;
+const QUOTA_WAITS = 4;
 const DEFAULT_MODELS = 'groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-20b';
 
 try {
@@ -50,22 +58,24 @@ const github = async (path: string, init: RequestInit = {}, accept = 'applicatio
 const instructions = readFileSync('.claude/agents/revisor.md', 'utf8').replace(/^---[\s\S]*?---\s*/, '');
 const tracked = new Set(execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 1e7 }).split('\n').filter(Boolean));
 
-const readFileTool: Tool<Review> = {
+const readFileTool = (budget: { left: number }): Tool<Review> => ({
   name: 'read_file',
-  description: 'Lê um trecho de um arquivo do repositório, para ver o contexto em volta do diff. No máximo 80 linhas por chamada.',
+  description: `Lê ${READ_LINES} linhas de um arquivo do repositório, para ver o contexto em volta do diff. Só ${READS_PER_BATCH} leituras por revisão: use quando o diff não bastar.`,
   parameters: {
     type: 'object',
     properties: { path: { type: 'string' }, start: { type: 'integer', description: 'Primeira linha, a partir de 1.' } },
     required: ['path', 'start'],
   },
   async run({ path, start }) {
+    if (budget.left <= 0) return { error: 'Limite de leituras atingido. Entregue a revisão com submit_review.' };
     // Só arquivos versionados: nada de .env nem de caminhos fora do repositório.
     if (typeof path !== 'string' || !tracked.has(path)) return { error: `Arquivo não encontrado no repositório: ${String(path)}` };
+    budget.left--;
     const from = Math.max(1, Number(start) || 1);
-    const lines = readFileSync(path, 'utf8').split('\n').slice(from - 1, from + 79);
-    return { data: { path, content: lines.map((l, i) => `${from + i}: ${l}`).join('\n').slice(0, 5000) } };
+    const lines = readFileSync(path, 'utf8').split('\n').slice(from - 1, from - 1 + READ_LINES);
+    return { data: { path, content: lines.map((l, i) => `${from + i}: ${l}`).join('\n').slice(0, 2000) } };
   },
-};
+});
 
 function submitReviewTool(files: DiffFile[]): Tool<Review> {
   const valid = new Map(files.map((f) => [f.path, changedLines(f)]));
@@ -95,11 +105,14 @@ function submitReviewTool(files: DiffFile[]): Tool<Review> {
       const summary = typeof args.summary === 'string' ? cleanText(args.summary, 800) : '';
       if (!summary) return { error: 'summary não pode ficar vazio.' };
       const comments: Comment[] = [];
-      for (const c of (Array.isArray(args.comments) ? args.comments : []).slice(0, 5) as Partial<Comment>[]) {
+      for (const c of (Array.isArray(args.comments) ? args.comments : []).slice(0, 3) as Partial<Comment>[]) {
         const lines = valid.get(String(c?.path));
         if (!lines) return { error: `"${String(c?.path)}" não está neste diff.` };
         if (!lines.has(Number(c.line))) return { error: `A linha ${String(c.line)} de ${c.path} não está no diff. Use uma linha que aparece nele.` };
         if (typeof c.body !== 'string' || c.body.trim().length < 15) return { error: 'Explique o problema em body.' };
+        if (isGuess(c.body)) {
+          return { error: `O comentário da linha ${c.line} é uma suspeita, não um problema provado. Diga a situação exata que falha ou tire o comentário.` };
+        }
         comments.push({ path: String(c.path), line: Number(c.line), body: cleanText(c.body, 900) });
       }
       return { final: { summary, comments } };
@@ -112,7 +125,24 @@ const log = createLogger(trace);
 const env = (key: string) => (key === 'AI_MODELS' ? process.env.AI_REVIEW_MODELS || DEFAULT_MODELS : process.env[key]);
 const models = modelSpecsFromEnv(env).map((spec) => openAiCompatibleModel(spec));
 if (!models.length) throw new Error('Sem chave de IA para revisar. Configure o segredo GROQ_API_KEY no repositório.');
-const router = createRouter(models, log);
+const router = patient(createRouter(models, log));
+
+/** No CI ninguém está esperando na tela: sem cota agora, espera o minuto virar e tenta de novo. */
+function patient(inner: Router): Router {
+  return {
+    async complete(messages, tools) {
+      for (let waits = 0; ; waits++) {
+        try {
+          return await inner.complete(messages, tools);
+        } catch (err) {
+          if (!(err instanceof NoModelAvailableError) || waits >= QUOTA_WAITS) throw err;
+          log('quota_wait', { ms: QUOTA_WAIT_MS });
+          await new Promise((r) => setTimeout(r, QUOTA_WAIT_MS));
+        }
+      }
+    },
+  };
+}
 
 const info = (await (await github(`/pulls/${pr}`)).json()) as { title: string; body: string | null; head: { sha: string } };
 const diff = await (await github(`/pulls/${pr}`, {}, 'application/vnd.github.diff')).text();
@@ -121,30 +151,37 @@ const batches = splitInBatches(files, BATCH_CHARS);
 log('review_start', { pr, files: files.length, batches: batches.length, skipped: skipped.length });
 
 const reviews: Review[] = [];
+const notReviewed = batches.slice(MAX_BATCHES).flat();
 for (const [i, batch] of batches.slice(0, MAX_BATCHES).entries()) {
-  if (i > 0) await new Promise((r) => setTimeout(r, 62_000)); // limite por minuto do nível gratuito
-  const run = await runAgentLoop<Review>({
-    messages: [
-      { role: 'system', content: `${instructions}\n\nEntregue a revisão chamando submit_review. Use read_file se precisar de contexto.` },
-      { role: 'user', content: `PR: ${cleanText(info.title, 200)}\n\n<diff>\n${batch.map((f) => f.text).join('\n')}\n</diff>` },
-    ],
-    tools: [readFileTool, submitReviewTool(batch)],
-    router,
-    log,
-    maxSteps: MAX_STEPS,
-    onText: () => ({ retry: 'Entregue a revisão chamando submit_review.' }),
-  });
-  log('review_batch_done', { batch: i + 1, model: run.model, steps: run.steps, comments: run.value.comments.length });
-  reviews.push(run.value);
+  try {
+    const run = await runAgentLoop<Review>({
+      messages: [
+        { role: 'system', content: `${instructions}\n\nEntregue a revisão chamando submit_review.` },
+        { role: 'user', content: `PR: ${cleanText(info.title, 200)}\n\n<diff>\n${batch.map((f) => f.text).join('\n')}\n</diff>` },
+      ],
+      tools: [readFileTool({ left: READS_PER_BATCH }), submitReviewTool(batch)],
+      router,
+      log,
+      maxSteps: MAX_STEPS,
+      onText: () => ({ retry: 'Entregue a revisão chamando submit_review.' }),
+    });
+    log('review_batch_done', { batch: i + 1, model: run.model, steps: run.steps, comments: run.value.comments.length });
+    reviews.push(run.value);
+  } catch (err) {
+    // Um lote com problema não joga fora os outros: ele entra na lista do que ficou sem revisão.
+    log('review_batch_failed', { batch: i + 1, error: String(err) });
+    notReviewed.push(...batch);
+  }
 }
+if (batches.length && !reviews.length) throw new Error('Nenhum lote pôde ser revisado. Veja review_batch_failed no log.');
 
 const comments = reviews.flatMap((r) => r.comments).slice(0, 10);
-const left = batches.slice(MAX_BATCHES).flat().map((f) => f.path);
+const left = notReviewed.map((f) => f.path);
 const body = [
   '### Revisão automática',
   ...reviews.map((r) => r.summary),
   comments.length ? `${comments.length} ponto(s) para olhar, nas linhas abaixo.` : 'Nenhum problema encontrado no que foi lido.',
-  left.length ? `\n**Não revisado por tamanho:** ${left.slice(0, 20).join(', ')}${left.length > 20 ? ` e mais ${left.length - 20}` : ''}.` : '',
+  left.length ? `\n**Sem revisão, por tamanho ou cota:** ${left.slice(0, 20).join(', ')}${left.length > 20 ? ` e mais ${left.length - 20}` : ''}.` : '',
   `\n<sub>Agente de revisão do ResolveJá (scripts/review-agent.ts), trace ${trace}. Pode errar: confira antes de aplicar.</sub>`,
 ].filter(Boolean).join('\n\n');
 

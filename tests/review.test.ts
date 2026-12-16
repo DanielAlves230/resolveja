@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changedLines, reviewableFiles, splitInBatches } from '../scripts/review-diff.ts';
+import { changedLines, isGuess, reviewableFiles, splitInBatches } from '../scripts/review-diff.ts';
 
 const file = (path: string, body: string) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n${body}\n`;
 const diff = [
@@ -25,4 +25,10 @@ test('revisão: divide em lotes e corta arquivo grande demais', () => {
   const batches = splitInBatches(files, 100);
   assert.deepEqual(batches.map((b) => b.map((f) => f.path)), [['a'], ['b'], ['c']]);
   assert.match(batches[2][0].text, /diff cortado/);
+});
+
+test('revisão: suspeita não vira comentário, problema com caso concreto vira', () => {
+  assert.equal(isGuess('Se algum arquivo ainda importar systemPrompt, a compilação quebra. Verifique os imports.'), true);
+  assert.equal(isGuess('O valor nunca é utilizado em nenhum lugar do código.'), true);
+  assert.equal(isGuess('Com body vazio, req.json() lança e a rota devolve 500 em vez de 400. Trate o erro antes de ler description.'), false);
 });
