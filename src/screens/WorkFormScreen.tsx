@@ -2,12 +2,12 @@ import React, { useLayoutEffect, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Crypto from 'expo-crypto';
-import { Button, ChoiceChips, Field, Footer, Icon, icons, text, Toggle } from '../components';
+import { Button, ChoiceChips, Field, Footer, Icon, icons, text, Toggle, usePage } from '../components';
 import { avatarColors, categories, initialsOf, Professional } from '../data';
 import { useAuth } from '../auth';
 import { useLocal } from '../local';
 import { deletePhoto, persistPhoto } from '../photos';
-import { colors, fonts, radius } from '../theme';
+import { colors, FORM_WIDTH, fonts, radius } from '../theme';
 import type { ScreenProps } from '../navigation';
 
 const MAX_PHOTOS = 6;
@@ -16,6 +16,7 @@ const MAX_PHOTOS = 6;
 const isStored = (uri: string) => uri.startsWith('data:') || uri.includes('/trabalhos/');
 
 export default function WorkFormScreen({ navigation, route }: ScreenProps<'WorkForm'>) {
+  const page = usePage(FORM_WIDTH);
   const { user } = useAuth();
   const { proById, savePro, deletePro } = useLocal();
   const editing = route.params?.id ? proById(route.params.id) : undefined;
@@ -127,7 +128,7 @@ export default function WorkFormScreen({ navigation, route }: ScreenProps<'WorkF
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.concrete }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 24 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: 20, paddingTop: 8, gap: 24 }, page]} keyboardShouldPersistTaps="handled">
         <Text style={text.body}>
           {editing ? 'As mudanças aparecem na hora para quem procurar você.' : 'Preencha uma vez e seu perfil passa a aparecer na lista do serviço que você escolher.'}
         </Text>

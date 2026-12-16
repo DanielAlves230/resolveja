@@ -9,6 +9,7 @@ import { supabase } from './supabase';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
 const TIMEOUT_MS = 45_000;
+const TIMEOUT_MESSAGE = 'Demorou demais para responder. Tente de novo.';
 
 export const backendAvailable = !!API_URL || !!supabase;
 
@@ -22,21 +23,33 @@ const statusMessage = (status: number) =>
       ? 'Muitos pedidos seguidos. Espere um minuto e tente de novo.'
       : 'Não foi possível responder agora. Tente de novo em instantes.';
 
-export async function callBackend<T>(fn: 'triage' | 'chat', body: Record<string, unknown>, parse: (data: unknown) => T): Promise<T> {
+export async function callBackend<T>(
+  fn: 'triage' | 'chat',
+  body: Record<string, unknown>,
+  parse: (data: unknown) => T,
+  cancel?: AbortSignal,
+): Promise<T> {
+  // Um só sinal para o tempo esgotado e para o botão "Parar" (AbortSignal.any não existe em todo celular).
+  const ctrl = new AbortController();
+  const abort = () => ctrl.abort();
+  const timer = setTimeout(abort, TIMEOUT_MS);
+  cancel?.addEventListener('abort', abort);
+  const { signal } = ctrl;
   try {
     if (API_URL) {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined;
       if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch(`${API_URL}/${fn}`, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const res = await fetch(`${API_URL}/${fn}`, { method: 'POST', headers, body: JSON.stringify(body), signal });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new ApiError(data?.error ?? statusMessage(res.status));
       return parse(data);
     }
 
     if (!supabase) throw new ApiError('Os recursos de IA não estão ativados neste aparelho.');
-    const { data, error } = await supabase.functions.invoke(fn, { body });
+    const { data, error } = await supabase.functions.invoke(fn, { body, signal });
     if (error) {
+      if (signal.aborted) throw new ApiError(TIMEOUT_MESSAGE);
       // Em erro HTTP, o corpo com a mensagem vem em error.context (um Response).
       const ctx = (error as { context?: unknown }).context;
       if (ctx instanceof Response) {
@@ -48,7 +61,9 @@ export async function callBackend<T>(fn: 'triage' | 'chat', body: Record<string,
     return parse(data);
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    throw new ApiError(timedOut ? 'Demorou demais para responder. Tente de novo.' : 'Sem conexão com o servidor. Verifique sua internet.');
+    throw new ApiError(signal.aborted ? TIMEOUT_MESSAGE : 'Sem conexão com o servidor. Verifique sua internet.');
+  } finally {
+    clearTimeout(timer);
+    cancel?.removeEventListener('abort', abort);
   }
 }

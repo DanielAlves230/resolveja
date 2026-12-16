@@ -1,17 +1,7 @@
 import { ApiError, backendAvailable, callBackend } from './api';
+import type { ChatCard, ChatMessage } from './conversations';
 
 /** Cliente do chat do assistente (backend em supabase/functions/chat). */
-
-export type ChatCard = { id: string; reason: string };
-
-export type ChatMessage = {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  cards?: ChatCard[];
-  /** 'regras' quando a resposta veio do plano B, sem IA. */
-  source?: 'ia' | 'regras';
-};
 
 export type ChatResponse = {
   reply: string;
@@ -32,7 +22,14 @@ function parse(data: unknown): ChatResponse {
   return d;
 }
 
-export function sendChat(conversation: ChatMessage[]): Promise<ChatResponse> {
+type SendOptions = {
+  /** Botão "Parar". */
+  signal?: AbortSignal;
+  /** A resposta que o cliente quer trocar: vai junto para a IA não repetir o mesmo texto. */
+  previousReply?: string;
+};
+
+export function sendChat(conversation: ChatMessage[], { signal, previousReply }: SendOptions = {}): Promise<ChatResponse> {
   const messages = conversation.slice(-HISTORY).map(({ role, content }) => ({ role, content }));
-  return callBackend('chat', { messages }, parse);
+  return callBackend('chat', { messages, ...(previousReply ? { previousReply } : {}) }, parse, signal);
 }

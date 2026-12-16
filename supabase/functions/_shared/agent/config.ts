@@ -54,7 +54,7 @@ export const defaultModelOrder = [
   'gemini:gemini-3.5-flash-lite',
   'gemini:gemini-4-hydrogen',
   'groq:openai/gpt-oss-120b',
-  'groq:llama-3.3-70b-versatile',
+  'groq:openai/gpt-oss-20b',
 ];
 
 export type ModelSpec = { id: string; provider: Provider; model: string; baseUrl: string; apiKey: string };

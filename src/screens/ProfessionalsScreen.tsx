@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Avatar, Badge, Field, icons, panel, Rating, Segmented, text, Toggle } from '../components';
+import { Avatar, Badge, Field, Icon, icons, panel, Rating, Segmented, text, Toggle, usePage, useWide } from '../components';
 import { brl, km, norm, Professional } from '../data';
 import { useAuth } from '../auth';
 import { useLocal } from '../local';
 import { useBooking } from '../store';
-import { colors, fonts } from '../theme';
+import { colors, fonts, PAGE_WIDTH, radius } from '../theme';
 import type { ScreenProps } from '../navigation';
 
 type Sort = 'rating' | 'price' | 'distance';
@@ -17,9 +17,9 @@ const sortOptions: { value: Sort; label: string }[] = [
 ];
 
 export default function ProfessionalsScreen({ navigation }: ScreenProps<'Professionals'>) {
-  const { category, setProId } = useBooking();
+  const { category, setProId, startOpenRequest } = useBooking();
   const { user } = useAuth();
-  const { allPros, statsFor } = useLocal();
+  const { allPros, statsFor, workersIn } = useLocal();
   const [sort, setSort] = useState<Sort>('rating');
   const [query, setQuery] = useState('');
   const [todayOnly, setTodayOnly] = useState(false);
@@ -40,6 +40,11 @@ export default function ProfessionalsScreen({ navigation }: ScreenProps<'Profess
     return l;
   }, [category, sort, query, todayOnly, allPros, statsFor]);
 
+  // O pedido aberto só aparece se houver alguém com conta que possa aceitar.
+  const workers = workersIn(category);
+  const wide = useWide();
+  const page = usePage();
+
   const header = (
     <View style={{ gap: 14, paddingBottom: 6 }}>
       <View style={{ gap: 2 }}>
@@ -48,6 +53,22 @@ export default function ProfessionalsScreen({ navigation }: ScreenProps<'Profess
           {list.length} {list.length === 1 ? 'profissional' : 'profissionais'} na sua região
         </Text>
       </View>
+      {workers > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => { startOpenRequest(); navigation.navigate('Request'); }}
+          style={({ pressed }) => [styles.open, pressed && { backgroundColor: colors.tapeSoft }]}
+        >
+          <View style={styles.openIcon}><Icon path={icons.send} size={22} /></View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={text.strong}>Publicar um pedido aberto</Text>
+            <Text style={text.muted}>
+              {workers === 1 ? '1 profissional com conta recebe' : `${workers} profissionais com conta recebem`} o pedido. Quem aceitar primeiro atende.
+            </Text>
+          </View>
+          <Icon path={icons.chevron} size={18} color={colors.muted} />
+        </Pressable>
+      )}
       <Field
         icon={icons.search}
         accessibilityLabel="Buscar profissional"
@@ -68,7 +89,7 @@ export default function ProfessionalsScreen({ navigation }: ScreenProps<'Profess
       accessibilityRole="button"
       accessibilityLabel={`${p.name}, ${p.specialty}, ${st.rating === null ? 'novo no app' : `nota ${st.rating.toFixed(1)}`}, a partir de ${brl(p.price)}`}
       onPress={() => { setProId(p.id); navigation.navigate('Profile'); }}
-      style={({ pressed }) => [panel.box, styles.row, pressed && { backgroundColor: colors.tapeSoft }]}
+      style={({ pressed }) => [panel.box, styles.row, wide && styles.half, pressed && { backgroundColor: colors.tapeSoft }]}
     >
       <Avatar initials={p.initials} color={p.color} size={52} photo={p.photos?.[0]} />
       <View style={{ flex: 1, gap: 4 }}>
@@ -78,7 +99,7 @@ export default function ProfessionalsScreen({ navigation }: ScreenProps<'Profess
         </View>
         <View style={styles.meta}>
           {st.rating === null ? <Badge label="Novo no app" tone="tape" /> : <Rating value={st.rating} size={14} />}
-          {st.jobs > 0 && <Text style={text.muted}>{st.jobs} serviços</Text>}
+          {st.jobs > 0 && <Text style={text.muted}>{st.jobs} {st.jobs === 1 ? 'serviço' : 'serviços'}</Text>}
           <Text style={text.muted}>{km(p.distanceKm)}</Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
@@ -97,7 +118,10 @@ export default function ProfessionalsScreen({ navigation }: ScreenProps<'Profess
   return (
     <FlatList
       style={{ backgroundColor: colors.concrete }}
-      contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 10 }}
+      contentContainerStyle={[{ padding: 20, paddingTop: 8, gap: 10 }, page]}
+      key={wide ? 'duas-colunas' : 'uma-coluna'} // o FlatList não troca de colunas sem remontar
+      numColumns={wide ? 2 : 1}
+      columnWrapperStyle={wide ? { gap: 12 } : undefined}
       data={list}
       keyExtractor={(p) => p.id}
       renderItem={renderItem}
@@ -116,9 +140,15 @@ export default function ProfessionalsScreen({ navigation }: ScreenProps<'Profess
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  half: { flex: 1, maxWidth: (PAGE_WIDTH - 80 - 12) / 2 },
   name: { fontFamily: fonts.semi, fontSize: 16, color: colors.ink },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   price: { alignItems: 'flex-end', paddingLeft: 4 },
   priceFrom: { fontFamily: fonts.regular, fontSize: 12, color: colors.muted },
+  open: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.lg,
+    borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.paper,
+  },
+  openIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.tape, alignItems: 'center', justifyContent: 'center' },
   priceValue: { fontFamily: fonts.title, fontSize: 24, lineHeight: 26, color: colors.ink },
 });

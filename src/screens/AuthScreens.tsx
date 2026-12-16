@@ -2,11 +2,48 @@ import React, { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthError, useAuth } from '../auth';
-import { Button, Field, Tape, text } from '../components';
+import { Button, Field, Icon, SideTape, Tape, text, useWide } from '../components';
+import { categories } from '../data';
 import { colors, fonts, radius } from '../theme';
 import type { ScreenProps } from '../navigation';
 
 function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  const wide = useWide();
+  const form = (
+    <View style={[styles.sheet, wide ? styles.sheetWide : { flex: 1 }]}>
+      <View style={{ gap: 4 }}>
+        <Text style={text.title}>{title}</Text>
+        <Text style={text.body}>{subtitle}</Text>
+      </View>
+      {children}
+    </View>
+  );
+
+  if (wide) {
+    return (
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.concrete }}>
+        <View style={styles.brand}>
+          <SideTape width={34} />
+          <View style={{ gap: 14 }}>
+            <Text style={styles.logoWide} accessibilityRole="header">ResolveJá</Text>
+            <Text style={[styles.heroSub, styles.heroSubWide]}>Doze serviços para a sua casa, com profissionais avaliados perto de você.</Text>
+          </View>
+          <View style={styles.services}>
+            {categories.map((c) => (
+              <View key={c.name} style={styles.service}>
+                <Icon path={c.path} size={26} />
+                <Text style={styles.serviceText}>{c.name}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
+          {form}
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.concrete }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -16,13 +53,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle: string;
             <Text style={styles.heroSub}>Encanador, eletricista, diarista e mais nove serviços, com profissionais avaliados perto de você.</Text>
           </SafeAreaView>
           <Tape />
-          <View style={styles.sheet}>
-            <View style={{ gap: 4 }}>
-              <Text style={text.title}>{title}</Text>
-              <Text style={text.body}>{subtitle}</Text>
-            </View>
-            {children}
-          </View>
+          {form}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -118,7 +149,14 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: colors.tape, paddingHorizontal: 24, paddingTop: 40, paddingBottom: 20, gap: 10 },
   logo: { fontFamily: fonts.display, fontSize: 64, lineHeight: 64, color: colors.ink, letterSpacing: -0.5 },
   heroSub: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 24, color: colors.ink, maxWidth: 330 },
-  sheet: { flex: 1, padding: 24, paddingTop: 28, gap: 16, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  sheet: { padding: 24, paddingTop: 28, gap: 16, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  sheetWide: { maxWidth: 460 },
+  brand: { width: '46%', backgroundColor: colors.tape, padding: 48, paddingRight: 72, justifyContent: 'space-between', gap: 40, overflow: 'hidden' },
+  logoWide: { fontFamily: fonts.display, fontSize: 96, lineHeight: 96, color: colors.ink, letterSpacing: -1 },
+  heroSubWide: { fontSize: 21, lineHeight: 29, maxWidth: 400 },
+  services: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 },
+  service: { width: '50%', flexDirection: 'row', alignItems: 'center', gap: 12 },
+  serviceText: { fontFamily: fonts.title, fontSize: 21, color: colors.ink },
   notice: { fontFamily: fonts.semi, fontSize: 14, lineHeight: 20, color: colors.ok, backgroundColor: colors.okSoft, padding: 12, borderRadius: radius.md, overflow: 'hidden' },
   demo: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.muted, textAlign: 'center' },
   error: { fontFamily: fonts.semi, fontSize: 14, lineHeight: 20, color: colors.danger, backgroundColor: colors.dangerSoft, padding: 12, borderRadius: radius.md, overflow: 'hidden' },

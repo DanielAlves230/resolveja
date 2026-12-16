@@ -32,5 +32,12 @@ export const fonts = {
 
 export const radius = { sm: 8, md: 12, lg: 18, pill: 999 };
 
-/** No navegador de computador o app fica numa coluna do tamanho de um celular. */
+/** Em janelas estreitas do navegador, o app fica numa coluna do tamanho de um celular. */
 export const MAX_APP_WIDTH = 480;
+
+/** A partir desta largura o navegador mostra o layout de computador, com menu lateral. */
+export const WIDE_FROM = 960;
+export const SIDEBAR_WIDTH = 236;
+/** Largura máxima do conteúdo no computador: listas e grades, e telas de formulário. */
+export const PAGE_WIDTH = 1160;
+export const FORM_WIDTH = 720;

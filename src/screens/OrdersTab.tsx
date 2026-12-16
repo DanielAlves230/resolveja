@@ -1,13 +1,16 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Avatar, Badge, Button, Icon, icons, panel, Stars, TabHeader, text } from '../components';
+import { Avatar, Badge, Button, Grid, Icon, icons, panel, Stars, TabHeader, text, usePage } from '../components';
 import { fmtDate, initialsOf, trackingSteps } from '../data';
-import { Order, useLocal } from '../local';
+import { useLocal } from '../local';
+import { hasRealWorker, isWaiting, type Order } from '../orders';
 import { colors, fonts } from '../theme';
 import type { RootNav, Tab } from '../navigation';
 
 /** Situação do pedido em palavras, para o selo do cartão. */
 function statusOf(o: Order): { label: string; tone: 'ok' | 'tape' } {
+  if (isWaiting(o)) return { label: 'Esperando aceite', tone: 'tape' };
+  if (hasRealWorker(o) && o.step === 1) return { label: 'Aceito', tone: 'ok' };
   if (o.step < trackingSteps.length) return { label: trackingSteps[o.step - 1].title, tone: 'tape' };
   if (!o.reviewId) return { label: 'Falta avaliar', tone: 'tape' };
   return { label: 'Concluído', tone: 'ok' };
@@ -15,7 +18,8 @@ function statusOf(o: Order): { label: string; tone: 'ok' | 'tape' } {
 
 export function OrderCard({ order, navigation, compact }: { order: Order; navigation: RootNav; compact?: boolean }) {
   const { proById, reviewById } = useLocal();
-  const pro = proById(order.proId);
+  const pro = proById(order.proId ?? '');
+  const who = order.proName ? `com ${order.proName}` : 'aberto a profissionais';
   const review = order.reviewId ? reviewById(order.reviewId) : undefined;
   const status = statusOf(order);
   const needsReview = order.step >= trackingSteps.length && !order.reviewId;
@@ -25,15 +29,15 @@ export function OrderCard({ order, navigation, compact }: { order: Order; naviga
     <View style={[panel.box, styles.card]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${order.category} com ${order.proName}, ${status.label}`}
+        accessibilityLabel={`${order.category}, ${who}, ${status.label}`}
         onPress={() => navigation.navigate('Tracking', { orderId: order.id })}
         style={({ pressed }) => [styles.card, pressed && { opacity: 0.6 }]}
       >
         <View style={styles.top}>
-          <Avatar initials={pro?.initials ?? initialsOf(order.proName)} color={pro?.color ?? colors.muted} photo={pro?.photos?.[0]} size={44} />
+          <Avatar initials={pro?.initials ?? (initialsOf(order.proName ?? '') || '?')} color={pro?.color ?? colors.muted} photo={pro?.photos?.[0]} size={44} />
           <View style={{ flex: 1, gap: 1 }}>
             <Text style={text.strong} numberOfLines={1}>{order.category}</Text>
-            <Text style={text.muted} numberOfLines={1}>com {order.proName}</Text>
+            <Text style={text.muted} numberOfLines={1}>{who}</Text>
           </View>
           <Badge label={status.label} tone={status.tone} />
         </View>
@@ -64,6 +68,7 @@ export function OrderCard({ order, navigation, compact }: { order: Order; naviga
 
 export function OrdersTab({ navigation, openTab }: { navigation: RootNav; openTab: (t: Tab) => void }) {
   const { myOrders } = useLocal();
+  const page = usePage();
   const open = myOrders.filter((o) => o.step < trackingSteps.length || !o.reviewId);
   const done = myOrders.filter((o) => !open.includes(o));
 
@@ -74,7 +79,7 @@ export function OrdersTab({ navigation, openTab }: { navigation: RootNav; openTa
           title="Seus pedidos"
           subtitle={myOrders.length ? `${myOrders.length} ${myOrders.length === 1 ? 'pedido salvo' : 'pedidos salvos'} neste aparelho` : 'Tudo o que você contratar fica aqui.'}
         />
-        <View style={styles.body}>
+        <View style={[styles.body, page]}>
           {myOrders.length === 0 && (
             <View style={[panel.box, styles.empty]}>
               <View style={styles.emptyIcon}><Icon path={icons.orders} size={28} /></View>
@@ -89,14 +94,14 @@ export function OrdersTab({ navigation, openTab }: { navigation: RootNav; openTa
           {open.length > 0 && (
             <View style={{ gap: 10 }}>
               <Text style={text.h2}>Em aberto</Text>
-              {open.map((o) => <OrderCard key={o.id} order={o} navigation={navigation} />)}
+              <Grid>{open.map((o) => <OrderCard key={o.id} order={o} navigation={navigation} />)}</Grid>
             </View>
           )}
 
           {done.length > 0 && (
             <View style={{ gap: 10 }}>
               <Text style={text.h2}>Concluídos</Text>
-              {done.map((o) => <OrderCard key={o.id} order={o} navigation={navigation} />)}
+              <Grid>{done.map((o) => <OrderCard key={o.id} order={o} navigation={navigation} />)}</Grid>
             </View>
           )}
         </View>

@@ -8,6 +8,9 @@ type Booking = {
   setCategory: (c: string) => void;
   pro: Professional;
   setProId: (id: string) => void;
+  /** Pedido sem profissional escolhido: quem aceitar primeiro atende. */
+  openRequest: boolean;
+  startOpenRequest: () => void;
   description: string;
   setDescription: (s: string) => void;
   address: string;
@@ -24,7 +27,7 @@ const Ctx = createContext<Booking | null>(null);
 export function BookingProvider({ children }: { children: React.ReactNode }) {
   const { proById } = useLocal();
   const [category, setCategory] = useState('Encanador');
-  const [proId, setProId] = useState(professionals[0].id);
+  const [proId, setProId] = useState<string | null>(professionals[0].id);
   const [description, setDescription] = useState('');
   const [address, setAddress] = useState('Rua das Flores, 120, Pinheiros');
   const [day, setDay] = useState(0);
@@ -33,8 +36,10 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<Booking>(
     () => ({
       category, setCategory,
-      pro: proById(proId) ?? professionals[0],
+      pro: proById(proId ?? '') ?? professionals[0],
       setProId,
+      openRequest: proId === null,
+      startOpenRequest: () => setProId(null),
       description, setDescription,
       address, setAddress,
       day, setDay, time, setTime,

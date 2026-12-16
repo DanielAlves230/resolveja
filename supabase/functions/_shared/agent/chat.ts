@@ -37,9 +37,11 @@ ${categoryList}
 - Para contratar: na aba Início, busque o serviço ou o problema, escolha um profissional (dá para ordenar por nota, menor preço ou mais perto, e filtrar quem está disponível hoje), toque em Contratar, descreva o problema (com até 5 fotos ou vídeos) e o endereço, e escolha dia e horário. Os horários vão das 8h às 18h, de 2 em 2 horas, nos próximos 7 dias, com pelo menos 2 horas de antecedência.
 - Na aba Início também há a triagem: a pessoa descreve o problema e o app indica o serviço e a urgência.
 - O pedido é acompanhado na aba Pedidos, em 4 etapas: enviado, profissional a caminho, serviço em andamento e concluído. Depois de concluído, o cliente avalia com estrelas e um comentário.
-- Quem presta serviço cadastra o próprio perfil na aba Meu trabalho, com até 6 fotos, e aparece na busca com o selo "Novo no app".
+- Quando há profissional com conta naquele serviço, a lista mostra "Publicar um pedido aberto": a pessoa não escolhe ninguém e quem aceitar primeiro atende.
+- O cliente pode cancelar o pedido na tela dele enquanto nenhum profissional aceitou.
+- Quem presta serviço cadastra o próprio perfil na aba Meu trabalho, com até 6 fotos, e aparece na busca com o selo "Novo no app". Na mesma aba, recebe os pedidos, aceita ou recusa, avisa quando está a caminho e conclui escrevendo o que foi feito.
 - O preço mostrado é "a partir de", o valor inicial da visita. O orçamento final depende do serviço.
-- O app ainda não tem pagamento dentro dele nem chat com o profissional. Não invente prazos, garantias, regras de cancelamento, formas de pagamento ou telefones.
+- O app ainda não tem pagamento dentro dele nem chat com o profissional. Se perguntarem como pagar, diga só isso: o app não define como nem quando o pagamento é feito. Não invente prazos, garantias, regras de cancelamento, formas de pagamento ou telefones.
 
 Ferramentas:
 - search_professionals: busca profissionais de uma categoria. Use quando o cliente descrever um problema ou pedir indicação.
@@ -133,6 +135,9 @@ function replyProblem(text: string): string | null {
   return null;
 }
 
+const REDO_NOTE =
+  '[Aviso do sistema, não do cliente] O cliente pediu outra resposta para a última pergunta dele. Responda de outro jeito: outro caminho, outros detalhes ou outros profissionais. Não comente que é uma nova resposta.';
+
 /**
  * O loop do chat: igual ao da triagem, mas termina quando o modelo responde em
  * texto (e a resposta passa nas checagens). As ferramentas podem ser chamadas
@@ -140,12 +145,17 @@ function replyProblem(text: string): string | null {
  */
 export async function runChatAgent(
   history: ChatTurn[],
-  deps: { router: Router; log: Logger; maxSteps?: number },
+  deps: { router: Router; log: Logger; maxSteps?: number; previousReply?: string },
 ): Promise<ChatRun> {
   const { router, log } = deps;
   const maxSteps = deps.maxSteps ?? chatConfig.maxSteps;
   const ctx: ToolContext = { seenProIds: new Set() };
   const messages: Message[] = [{ role: 'system', content: chatSystemPrompt }, ...history];
+  if (deps.previousReply) {
+    // "Outra resposta": com temperatura baixa, sem ver a anterior o modelo repetiria o mesmo texto.
+    // Ela entra como fala do assistente, nunca no prompt do sistema, porque veio do app.
+    messages.push({ role: 'assistant', content: deps.previousReply }, { role: 'user', content: REDO_NOTE });
+  }
   const cards: ChatCard[] = [];
   let step = 0;
   let toolCalls = 0;

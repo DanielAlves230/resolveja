@@ -48,7 +48,8 @@ export function aiTells(text: string): string[] {
  * e é medido nos evals.
  */
 export function humanize(raw: string, maxChars: number): string {
-  let t = raw.trim();
+  // Alguns modelos usam espaços especiais (ex.: "R$\u202f85"), que quebram a busca e a cópia do texto.
+  let t = raw.replace(/[\u00a0\u2009\u202f]/g, ' ').trim();
   t = t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/^#{1,6}\s+/gm, '');
   t = t.replace(/^[-*•]\s+/gm, '');
   t = t.replace(/\s+—\s+/g, ', ').replace(/—/g, ', ');

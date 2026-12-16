@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { km, searchCategories } from '../data';
-import { Avatar, Field, Icon, icons, panel, Rating, SectionTitle, Tape, text, useAppWidth } from '../components';
+import { Avatar, Field, Icon, icons, panel, Rating, SectionTitle, Tape, text, useAppWidth, usePage, useWide } from '../components';
 import { useBooking } from '../store';
 import { useAuth } from '../auth';
 import { useLocal } from '../local';
@@ -21,8 +21,11 @@ export function HomeTab({ navigation, openTab }: { navigation: RootNav; openTab:
   // Largura real da grade (medida na tela); antes da medida, uma estimativa pela tela.
   const appWidth = useAppWidth();
   const [gridWidth, setGridWidth] = useState(appWidth - 40);
-  const cols = gridWidth >= 600 ? 4 : 3;
+  const wide = useWide();
+  const page = usePage();
+  const cols = gridWidth >= 900 ? 6 : gridWidth >= 600 ? 4 : 3;
   const tileWidth = Math.floor((gridWidth - (cols - 1) * 8) / cols);
+  const proWidth = Math.floor((gridWidth - 4 * 12) / 5); // computador: cinco por linha
   // O pedido mais recente que ainda pede atenção: em andamento ou esperando avaliação.
   const pending = myOrders.find((o) => o.step < 4 || !o.reviewId);
 
@@ -58,47 +61,123 @@ export function HomeTab({ navigation, openTab }: { navigation: RootNav; openTab:
     openCategory(category);
   };
 
+  const search = (
+    <Field
+      icon={icons.search}
+      accessibilityLabel="Buscar serviço"
+      placeholder="Serviço ou problema, ex.: vazamento"
+      value={query}
+      onChangeText={setQuery}
+      returnKeyType="search"
+      onSubmitEditing={() => { if (triageAvailable) analyze(); }}
+    />
+  );
+  const addressLine = (
+    <View style={styles.address}>
+      <Icon path={icons.pin} size={18} />
+      <Text style={styles.addressText} numberOfLines={1}>{address}</Text>
+    </View>
+  );
+  const nearbyCards = (
+    <>
+      {nearby.map((p) => (
+        <Pressable
+          key={p.id}
+          accessibilityRole="button"
+          accessibilityLabel={`${p.name}, ${p.category}, a ${km(p.distanceKm)}`}
+          style={({ pressed }) => [styles.proCard, wide && { width: proWidth }, pressed && styles.tilePressed]}
+          onPress={() => { setProId(p.id); setCategory(p.category); navigation.navigate('Profile'); }}
+        >
+          <Avatar initials={p.initials} color={p.color} size={44} photo={p.photos?.[0]} />
+          <View style={{ gap: 2 }}>
+            <Text style={text.strong} numberOfLines={1}>{p.name}</Text>
+            <Text style={text.muted}>{p.category}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Rating value={statsFor(p).rating ?? 0} size={14} />
+            <Text style={text.muted}>{km(p.distanceKm)}</Text>
+          </View>
+        </Pressable>
+      ))}
+    </>
+  );
+  const promo = (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => openCategory('Diarista')}
+      style={({ pressed }) => [styles.promo, wide && styles.promoWide, pressed && { backgroundColor: colors.inkPressed }]}
+    >
+      <Text style={styles.promoTitle}>20% de desconto na primeira diarista</Text>
+      <Text style={styles.promoBody}>Para faxinas agendadas até domingo.</Text>
+      <View style={styles.promoCta}>
+        <Text style={styles.promoCtaText}>Ver diaristas</Text>
+        <Icon path={icons.chevron} size={18} color={colors.tape} />
+      </View>
+    </Pressable>
+  );
+  const pendingOrder = pending && (
+    <View style={[styles.section, wide && styles.side]}>
+      <SectionTitle title="Seu pedido" aside={myOrders.length > 1 ? `${myOrders.length} no total` : undefined} />
+      <OrderCard order={pending} navigation={navigation} compact />
+    </View>
+  );
+  const invite = myWork.length === 0 && (
+    <View style={[styles.section, wide && styles.side]}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => openTab('work')}
+        style={({ pressed }) => [styles.invite, pressed && { backgroundColor: colors.tapeSoft }]}
+      >
+        <View style={styles.inviteIcon}><Icon path={icons.work} size={26} /></View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={text.h2}>Você também presta serviço?</Text>
+          <Text style={text.body}>Cadastre seu trabalho com fotos e apareça para clientes da região.</Text>
+        </View>
+        <Icon path={icons.chevron} size={20} />
+      </Pressable>
+    </View>
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.concrete }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
-        <SafeAreaView edges={['top']} style={styles.header}>
-          <View style={styles.topRow}>
-            <Text style={styles.logo}>ResolveJá</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Sair da conta"
-              onPress={signOut}
-              style={({ pressed }) => [styles.logout, pressed && { backgroundColor: 'rgba(20,32,74,0.1)' }]}
-            >
-              <Icon path={icons.logout} size={18} />
-              <Text style={styles.logoutText}>Sair</Text>
-            </Pressable>
+        {wide ? (
+          <View style={[styles.headerWide, page]}>
+            <Text style={text.hero} accessibilityRole="header">O que precisa resolver hoje?</Text>
+            {addressLine}
+            {search}
           </View>
+        ) : (
+          <>
+            <SafeAreaView edges={['top']} style={styles.header}>
+              <View style={styles.topRow}>
+                <Text style={styles.logo}>ResolveJá</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Sair da conta"
+                  onPress={signOut}
+                  style={({ pressed }) => [styles.logout, pressed && { backgroundColor: 'rgba(20,32,74,0.1)' }]}
+                >
+                  <Icon path={icons.logout} size={18} />
+                  <Text style={styles.logoutText}>Sair</Text>
+                </Pressable>
+              </View>
 
-          <View style={{ gap: 2 }}>
-            <Text style={styles.hello}>Olá, {firstName}</Text>
-            <Text style={styles.question} accessibilityRole="header">O que precisa resolver hoje?</Text>
-          </View>
+              <View style={{ gap: 2 }}>
+                <Text style={styles.hello}>Olá, {firstName}</Text>
+                <Text style={styles.question} accessibilityRole="header">O que precisa resolver hoje?</Text>
+              </View>
 
-          <View style={styles.address}>
-            <Icon path={icons.pin} size={18} />
-            <Text style={styles.addressText} numberOfLines={1}>{address}</Text>
-          </View>
+              {addressLine}
 
-          <Field
-            icon={icons.search}
-            accessibilityLabel="Buscar serviço"
-            placeholder="Serviço ou problema, ex.: vazamento"
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="search"
-            onSubmitEditing={() => { if (triageAvailable) analyze(); }}
-          />
-        </SafeAreaView>
-        <Tape />
+              {search}
+            </SafeAreaView>
+            <Tape />
+          </>
+        )}
 
         {showTriage && (
-          <View style={styles.section}>
+          <View style={[styles.section, page]}>
             <TriageCard
               query={query}
               state={triage.state}
@@ -109,7 +188,7 @@ export function HomeTab({ navigation, openTab }: { navigation: RootNav; openTab:
           </View>
         )}
 
-        <View style={styles.section}>
+        <View style={[styles.section, page]}>
           <SectionTitle
             title={searching ? 'Resultados' : 'Serviços'}
             aside={searching ? `${results.length} encontrado${results.length === 1 ? '' : 's'}` : `${allPros.length} profissionais na região`}
@@ -139,71 +218,34 @@ export function HomeTab({ navigation, openTab }: { navigation: RootNav; openTab:
           </View>
         </View>
 
-        {!searching && (
+        {!searching && wide && (
           <>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => openCategory('Diarista')}
-              style={({ pressed }) => [styles.promo, pressed && { backgroundColor: colors.inkPressed }]}
-            >
-              <Text style={styles.promoTitle}>20% de desconto na primeira diarista</Text>
-              <Text style={styles.promoBody}>Para faxinas agendadas até domingo.</Text>
-              <View style={styles.promoCta}>
-                <Text style={styles.promoCtaText}>Ver diaristas</Text>
-                <Icon path={icons.chevron} size={18} color={colors.tape} />
-              </View>
-            </Pressable>
+            <View style={[styles.section, page]}>
+              <SectionTitle title="Disponíveis hoje perto de você" />
+              <View style={styles.grid12}>{nearbyCards}</View>
+            </View>
+            <View style={[styles.row, page]}>
+              {pendingOrder}
+              {promo}
+              {!pending && invite}
+            </View>
+          </>
+        )}
+        {!searching && !wide && (
+          <>
+            {promo}
 
             <View style={[styles.section, { paddingHorizontal: 0 }]}>
               <View style={{ paddingHorizontal: 20 }}>
                 <SectionTitle title="Disponíveis hoje perto de você" />
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}>
-                {nearby.map((p) => (
-                  <Pressable
-                    key={p.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${p.name}, ${p.category}, a ${km(p.distanceKm)}`}
-                    style={({ pressed }) => [styles.proCard, pressed && styles.tilePressed]}
-                    onPress={() => { setProId(p.id); setCategory(p.category); navigation.navigate('Profile'); }}
-                  >
-                    <Avatar initials={p.initials} color={p.color} size={44} photo={p.photos?.[0]} />
-                    <View style={{ gap: 2 }}>
-                      <Text style={text.strong} numberOfLines={1}>{p.name}</Text>
-                      <Text style={text.muted}>{p.category}</Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Rating value={statsFor(p).rating ?? 0} size={14} />
-                      <Text style={text.muted}>{km(p.distanceKm)}</Text>
-                    </View>
-                  </Pressable>
-                ))}
+                {nearbyCards}
               </ScrollView>
             </View>
 
-            {pending && (
-              <View style={styles.section}>
-                <SectionTitle title="Seu pedido" aside={myOrders.length > 1 ? `${myOrders.length} no total` : undefined} />
-                <OrderCard order={pending} navigation={navigation} compact />
-              </View>
-            )}
-
-            {myWork.length === 0 && (
-              <View style={styles.section}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => openTab('work')}
-                  style={({ pressed }) => [styles.invite, pressed && { backgroundColor: colors.tapeSoft }]}
-                >
-                  <View style={styles.inviteIcon}><Icon path={icons.work} size={26} /></View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={text.h2}>Você também presta serviço?</Text>
-                    <Text style={text.body}>Cadastre seu trabalho com fotos e apareça para clientes da região.</Text>
-                  </View>
-                  <Icon path={icons.chevron} size={20} />
-                </Pressable>
-              </View>
-            )}
+            {pendingOrder}
+            {invite}
           </>
         )}
       </ScrollView>
@@ -213,6 +255,11 @@ export function HomeTab({ navigation, openTab }: { navigation: RootNav; openTab:
 
 const styles = StyleSheet.create({
   header: { backgroundColor: colors.tape, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 18, gap: 16 },
+  headerWide: { paddingTop: 36, gap: 14 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 20, marginTop: 30, marginBottom: 8 },
+  side: { flex: 1, marginHorizontal: 0, marginTop: 0, paddingHorizontal: 0, paddingTop: 0 },
+  promoWide: { flex: 1, marginHorizontal: 0, marginTop: 0 },
+  grid12: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   logo: { fontFamily: fonts.display, fontSize: 26, color: colors.ink },
   logout: {
