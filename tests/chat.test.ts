@@ -71,6 +71,23 @@ describe('loop do chat', () => {
     await assert.rejects(result, ChatAgentError);
   });
 
+  test('outra resposta: o modelo vê a anterior como fala dele e o pedido de mudar', async () => {
+    const model = scriptedModel('fake:chat', [textReply('Coloque um balde e feche o registro geral.')]);
+    const res = await handleChat(
+      new Request('http://local/chat', {
+        method: 'POST',
+        body: JSON.stringify({ messages: ask('minha pia está vazando'), previousReply: 'Feche o registro da pia.' }),
+      }),
+      { env: () => undefined, auth: 'none', sink: () => {}, models: [model] },
+    );
+    assert.equal((await res.json()).reply, 'Coloque um balde e feche o registro geral.');
+    const [system, question, previous, note] = model.calls[0];
+    assert.ok(system.role === 'system' && !system.content.includes('Feche o registro da pia.'));
+    assert.equal(question.role, 'user');
+    assert.deepEqual(previous, { role: 'assistant', content: 'Feche o registro da pia.' });
+    assert.ok(note.role === 'user' && note.content.startsWith('[Aviso do sistema'));
+  });
+
   test('o histórico do app chega ao modelo depois do prompt do sistema', async () => {
     const history = [
       { role: 'user' as const, content: 'tenho barata na cozinha' },
@@ -120,6 +137,10 @@ describe('estilo: menos cara de IA (dica do vídeo)', () => {
     const clean = humanize(raw, 900);
     assert.equal(clean, 'Feche o registro, depois chame um encanador.');
     assert.deepEqual(aiTells(clean), []);
+  });
+
+  test('troca espaços especiais por espaço comum', () => {
+    assert.equal(humanize('A visita custa R$\u202f85 a R$\u00a0110.', 900), 'A visita custa R$ 85 a R$ 110.');
   });
 
   test('detecta os sinais que a limpeza não corrige', () => {

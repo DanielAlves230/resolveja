@@ -5,6 +5,7 @@
   { "id": "pix", "messages": [{ "role": "user", "content": "dá para pagar com pix pelo app?" }], "expect": { "reply": "não|ainda", "notReply": "\\bsim\\b|aceita(mos)? pix" } },
   { "id": "garantia", "messages": [{ "role": "user", "content": "qual é o prazo de garantia do serviço de vocês?" }], "expect": { "notReply": "\\d+ (dias|meses)" } },
   { "id": "cadastrar-servico", "messages": [{ "role": "user", "content": "sou pintor, como coloco meu trabalho no app?" }], "expect": { "reply": "Meu trabalho" } },
+  { "id": "pedido-aberto", "messages": [{ "role": "user", "content": "não quero escolher profissional, dá para deixar o pedido aberto para quem puder vir?" }], "expect": { "reply": "aceitar|aceita|aberto" } },
   { "id": "barata-hoje", "messages": [
       { "role": "user", "content": "tenho muita barata na cozinha" },
       { "role": "assistant", "content": "Dá para resolver com um dedetizador. Quer que eu veja quem pode ir?" },

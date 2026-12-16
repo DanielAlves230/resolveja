@@ -1,13 +1,15 @@
 import { ruleBasedTriage } from './agent/rules.ts';
 import { runChatAgent, sanitizeHistory, type ChatCard } from './agent/chat.ts';
 import { chatConfig, modelSpecsFromEnv } from './agent/config.ts';
+import { cleanText } from './agent/guardrails.ts';
 import { createLogger, newTraceId } from './agent/log.ts';
 import { openAiCompatibleModel } from './agent/models.ts';
 import { createRouter } from './agent/router.ts';
 import { authenticate, CORS, json, withinRateLimit, type HandlerDeps } from './http.ts';
 
 /**
- * POST /chat  { messages: [{ role: 'user' | 'assistant', content }] }
+ * POST /chat  { messages: [{ role: 'user' | 'assistant', content }], previousReply? }
+ *  previousReply: a resposta que o cliente quer trocar ("Outra resposta")
  *  200 { reply, cards: [{ id, reason }], meta: { source: 'ia' | 'regras', model, steps, ms, trace } }
  *  400 histórico inválido · 401 sem login · 429 mensagens demais · 500 erro inesperado
  */
@@ -50,13 +52,14 @@ export async function handleChat(req: Request, deps: HandlerDeps): Promise<Respo
   const history = sanitizeHistory(body?.messages);
   if (!history.ok) return json(400, { error: history.error, trace });
   const last = history.value[history.value.length - 1].content;
+  const previousReply = typeof body.previousReply === 'string' ? cleanText(body.previousReply, chatConfig.maxReplyChars) : '';
 
-  log('chat_request', { user: auth.userId.slice(0, 8), turns: history.value.length, message: last.slice(0, 200) });
+  log('chat_request', { user: auth.userId.slice(0, 8), turns: history.value.length, redo: previousReply.length > 0, message: last.slice(0, 200) });
 
   const models = deps.models ?? modelSpecsFromEnv(deps.env).map((spec) => openAiCompatibleModel(spec, deps.fetchImpl));
   if (models.length > 0) {
     try {
-      const run = await runChatAgent(history.value, { router: createRouter(models, log), log });
+      const run = await runChatAgent(history.value, { router: createRouter(models, log), log, previousReply });
       const ms = Date.now() - started;
       log('chat_done', { source: 'ia', model: run.model, steps: run.steps, tool_calls: run.toolCalls, cards: run.cards.length, ms });
       return json(200, { reply: run.reply, cards: run.cards, meta: { source: 'ia', model: run.model, steps: run.steps, ms, trace } });
