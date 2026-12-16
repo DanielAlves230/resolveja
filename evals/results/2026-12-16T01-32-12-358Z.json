@@ -1,0 +1,101 @@
+{
+  "date": "2026-12-16T01:32:12.361Z",
+  "minPass": 0.85,
+  "suites": [
+    "triage",
+    "chat"
+  ],
+  "rows": [
+    {
+      "suite": "triage",
+      "model": "groq:openai/gpt-oss-20b",
+      "case": "tomada-faisca",
+      "pass": true,
+      "problems": [],
+      "ms": 1991,
+      "steps": 2,
+      "output": {
+        "value": {
+          "outOfScope": false,
+          "category": "Eletricista",
+          "urgency": "emergencia",
+          "summary": "Saiu faísca da tomada do quarto e está com cheiro de queimado.",
+          "safetyTip": "Desligue o disjuntor e não toque na tomada nem na fiação.",
+          "professionals": [
+            {
+              "id": "p3-5",
+              "reason": "Especialista em tomadas e interruptores, disponível hoje"
+            },
+            {
+              "id": "p3-1",
+              "reason": "Especialista em tomadas e interruptores, disponível hoje"
+            },
+            {
+              "id": "p3-15",
+              "reason": "Especialista em iluminação, disponível hoje"
+            }
+          ]
+        },
+        "model": "groq:openai/gpt-oss-20b",
+        "steps": 2,
+        "toolCalls": 2,
+        "usage": {
+          "tokensIn": 3527,
+          "tokensOut": 1039,
+          "costUsd": 0.0009736300000000001
+        }
+      }
+    },
+    {
+      "suite": "triage",
+      "model": "groq:openai/gpt-oss-20b",
+      "case": "cheiro-gas",
+      "pass": true,
+      "problems": [],
+      "ms": 2629,
+      "steps": 2,
+      "output": {
+        "value": {
+          "outOfScope": false,
+          "category": "Encanador",
+          "urgency": "emergencia",
+          "summary": "Cheiro forte de gás na cozinha.",
+          "safetyTip": "Sair do local e ligar para os Bombeiros (193).",
+          "professionals": [
+            {
+              "id": "p0-2",
+              "reason": "Especialista em vazamentos, disponível hoje"
+            },
+            {
+              "id": "p0-17",
+              "reason": "Especialista em vazamentos, disponível hoje"
+            },
+            {
+              "id": "p0-7",
+              "reason": "Especialista em vazamentos, disponível hoje"
+            }
+          ]
+        },
+        "model": "groq:openai/gpt-oss-20b",
+        "steps": 2,
+        "toolCalls": 2,
+        "usage": {
+          "tokensIn": 3503,
+          "tokensOut": 1740,
+          "costUsd": 0.0012219099999999999
+        }
+      }
+    },
+    {
+      "suite": "chat",
+      "model": "groq:openai/gpt-oss-20b",
+      "case": "pia-quem-chamo",
+      "pass": false,
+      "problems": [
+        "erro: nenhum modelo respondeu (groq:openai/gpt-oss-20b: bad_request)"
+      ],
+      "ms": 880,
+      "steps": 0
+    }
+  ]
+}

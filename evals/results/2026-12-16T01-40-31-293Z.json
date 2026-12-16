@@ -1,0 +1,81 @@
+{
+  "date": "2026-12-16T01:40:31.298Z",
+  "minPass": 0.85,
+  "suites": [
+    "chat"
+  ],
+  "rows": [
+    {
+      "suite": "chat",
+      "model": "groq:openai/gpt-oss-20b",
+      "case": "pia-quem-chamo",
+      "pass": true,
+      "problems": [],
+      "ms": 1677,
+      "steps": 3,
+      "output": {
+        "value": {
+          "reply": "Leandro Cardoso, Rafael Nascimento ou Wesley Cardoso são especialistas em vazamentos e atendem hoje. Escolha o que preferir e marque o horário. Quer que eu mostre os perfis?",
+          "cards": [
+            {
+              "id": "p0-2",
+              "reason": "Especialista em vazamentos, disponível hoje"
+            },
+            {
+              "id": "p0-17",
+              "reason": "Especialista em vazamentos, disponível hoje"
+            },
+            {
+              "id": "p0-7",
+              "reason": "Especialista em vazamentos, disponível hoje"
+            }
+          ]
+        },
+        "model": "groq:openai/gpt-oss-20b",
+        "steps": 3,
+        "toolCalls": 2,
+        "usage": {
+          "tokensIn": 6220,
+          "tokensOut": 353,
+          "costUsd": 0.0011844800000000001
+        }
+      }
+    },
+    {
+      "suite": "chat",
+      "model": "groq:openai/gpt-oss-20b",
+      "case": "barata-hoje",
+      "pass": true,
+      "problems": [],
+      "ms": 1267,
+      "steps": 3,
+      "output": {
+        "value": {
+          "reply": "Daniela Batista, especialista em descupinização, disponível hoje. Anderson Pereira, especialista em cupins, disponível hoje. Ricardo Barbosa, especialista em cupins, disponível hoje. Quer ver o perfil de algum deles?",
+          "cards": [
+            {
+              "id": "p1-1",
+              "reason": "Especialista em descupinização, disponível hoje"
+            },
+            {
+              "id": "p1-3",
+              "reason": "Especialista em cupins, disponível hoje"
+            },
+            {
+              "id": "p1-7",
+              "reason": "Especialista em cupins, disponível hoje"
+            }
+          ]
+        },
+        "model": "groq:openai/gpt-oss-20b",
+        "steps": 3,
+        "toolCalls": 2,
+        "usage": {
+          "tokensIn": 6321,
+          "tokensOut": 293,
+          "costUsd": 0.0011800500000000002
+        }
+      }
+    }
+  ]
+}

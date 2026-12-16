@@ -2,7 +2,7 @@ import { agentConfig, pricesPerMillion, type ModelSpec, type Provider } from './
 import type { AssistantMessage, ChatModel, Message, ToolCall, ToolSpec } from './types.ts';
 
 /** Por que uma chamada ao modelo falhou. O roteador decide o que fazer com cada tipo. */
-export type LlmErrorKind = 'rate_limit' | 'auth' | 'unavailable' | 'bad_request';
+export type LlmErrorKind = 'rate_limit' | 'auth' | 'unavailable' | 'bad_output' | 'bad_request';
 
 export class LlmError extends Error {
   kind: LlmErrorKind;
@@ -49,7 +49,9 @@ function retryAfterMs(res: Response): number | undefined {
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }
 
-function classify(status: number): LlmErrorKind {
+function classify(status: number, body: string): LlmErrorKind {
+  // O modelo escreveu a chamada da ferramenta com JSON quebrado. O pedido estava certo: vale tentar de novo.
+  if (status === 400 && body.includes('tool_use_failed')) return 'bad_output';
   if (status === 429) return 'rate_limit';
   if (status === 401 || status === 403) return 'auth';
   if (status >= 500) return 'unavailable';
@@ -90,7 +92,7 @@ export function openAiCompatibleModel(spec: ModelSpec, fetchImpl: typeof fetch =
       if (!res.ok) {
         // O corpo do erro ajuda a depurar, mas pode ser enorme: guarda só o começo.
         const detail = (await res.text().catch(() => '')).slice(0, 300);
-        throw new LlmError(`HTTP ${res.status}: ${detail}`, classify(res.status), res.status, retryAfterMs(res));
+        throw new LlmError(`HTTP ${res.status}: ${detail}`, classify(res.status, detail), res.status, retryAfterMs(res));
       }
 
       const data = await res.json().catch(() => null);
