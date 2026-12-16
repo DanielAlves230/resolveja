@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Button, Field, Footer, Icon, icons, StepTape, text } from '../components';
+import { Button, Field, Footer, Icon, icons, StepTape, text, usePage } from '../components';
 import { bookingSteps } from '../data';
 import { useBooking } from '../store';
-import { colors, fonts, radius } from '../theme';
+import { colors, FORM_WIDTH, fonts, radius } from '../theme';
 import type { ScreenProps } from '../navigation';
 
 const MAX_MEDIA = 5;
 const MIN_DESCRIPTION = 10;
 
 export default function RequestScreen({ navigation }: ScreenProps<'Request'>) {
-  const { description, setDescription, address, setAddress, category, pro } = useBooking();
+  const page = usePage(FORM_WIDTH);
+  const { description, setDescription, address, setAddress, category, pro, openRequest } = useBooking();
   const [media, setMedia] = useState<string[]>([]);
   const [mediaError, setMediaError] = useState('');
   const ready = description.trim().length >= MIN_DESCRIPTION && address.trim().length > 0;
@@ -34,11 +35,15 @@ export default function RequestScreen({ navigation }: ScreenProps<'Request'>) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.concrete }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 20 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: 20, paddingTop: 8, gap: 20 }, page]} keyboardShouldPersistTaps="handled">
         <StepTape step={1} labels={bookingSteps} />
         <View style={{ gap: 4 }}>
           <Text style={text.title} accessibilityRole="header">O que precisa ser feito?</Text>
-          <Text style={text.body}>{category} com {pro.name.split(' ')[0]}. Quanto mais detalhe, mais certo o orçamento.</Text>
+          <Text style={text.body}>
+            {openRequest
+              ? `Pedido aberto para ${category}. Quem aceitar primeiro atende você.`
+              : `${category} com ${pro.name.split(' ')[0]}. Quanto mais detalhe, mais certo o orçamento.`}
+          </Text>
         </View>
 
         <Field
@@ -83,7 +88,14 @@ export default function RequestScreen({ navigation }: ScreenProps<'Request'>) {
           {!!mediaError && <Text accessibilityRole="alert" style={styles.error}>{mediaError}</Text>}
         </View>
 
-        <Field label="Endereço do serviço" icon={icons.pin} value={address} onChangeText={setAddress} textContentType="fullStreetAddress" />
+        <Field
+          label="Endereço do serviço"
+          icon={icons.pin}
+          value={address}
+          onChangeText={setAddress}
+          textContentType="fullStreetAddress"
+          hint={openRequest || pro.ownerId ? 'Antes de aceitar, o profissional vê só o bairro.' : undefined}
+        />
       </ScrollView>
       <Footer>
         <Button label="Escolher data e horário" disabled={!ready} style={{ flex: 1 }} onPress={() => navigation.navigate('Schedule')} />

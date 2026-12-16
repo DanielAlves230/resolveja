@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Avatar, Button, Field, Footer, Icon, icons, text } from '../components';
+import { Avatar, Button, Field, Footer, Icon, icons, text, usePage } from '../components';
 import { initialsOf } from '../data';
 import { useLocal } from '../local';
-import { colors, fonts } from '../theme';
+import { colors, FORM_WIDTH, fonts } from '../theme';
 import type { ScreenProps } from '../navigation';
 
 const words = ['', 'Ruim', 'Fraco', 'Bom', 'Muito bom', 'Excelente'];
 
 export default function RateScreen({ navigation, route }: ScreenProps<'Rate'>) {
+  const page = usePage(FORM_WIDTH);
   const { orderById, proById, addReview } = useLocal();
   const order = orderById(route.params.orderId);
-  const pro = order ? proById(order.proId) : undefined;
+  const pro = proById(order?.proId ?? '');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,7 +25,8 @@ export default function RateScreen({ navigation, route }: ScreenProps<'Rate'>) {
       </View>
     );
   }
-  const first = order.proName.split(' ')[0];
+  const proName = order.proName ?? 'Profissional';
+  const first = proName.split(' ')[0];
 
   async function send() {
     if (busy || !order) return;
@@ -41,9 +43,9 @@ export default function RateScreen({ navigation, route }: ScreenProps<'Rate'>) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.concrete }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 20 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: 20, gap: 20 }, page]} keyboardShouldPersistTaps="handled">
         <View style={styles.head}>
-          <Avatar initials={pro?.initials ?? initialsOf(order.proName)} color={pro?.color ?? colors.muted} photo={pro?.photos?.[0]} size={80} />
+          <Avatar initials={pro?.initials ?? initialsOf(proName)} color={pro?.color ?? colors.muted} photo={pro?.photos?.[0]} size={80} />
           <Text style={[text.title, { textAlign: 'center' }]} accessibilityRole="header">Como foi o serviço de {first}?</Text>
           <Text style={[text.body, { textAlign: 'center' }]}>Sua nota fica salva neste aparelho e aparece no perfil de {first}.</Text>
         </View>

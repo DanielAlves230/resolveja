@@ -1,16 +1,20 @@
-import React, { useLayoutEffect } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Avatar, Badge, Button, Footer, Icon, icons, panel, Stars, StepTape, text } from '../components';
-import { bookingSteps, fmtDate, initialsOf, trackingSteps } from '../data';
+import React, { useLayoutEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Avatar, Badge, Button, Footer, Icon, icons, panel, Stars, StepTape, text, usePage } from '../components';
+import { bookingSteps, brl, fmtDate, initialsOf, trackingSteps } from '../data';
 import { useLocal } from '../local';
+import { hasRealWorker, isWaiting, OrderError } from '../orders';
 import { useBooking } from '../store';
-import { colors, fonts } from '../theme';
+import { colors, FORM_WIDTH, fonts, radius } from '../theme';
 import type { ScreenProps } from '../navigation';
 
 export default function TrackingScreen({ navigation, route }: ScreenProps<'Tracking'>) {
-  const { orderById, proById, reviewById, advanceOrder } = useLocal();
+  const page = usePage(FORM_WIDTH);
+  const { orderById, proById, reviewById, advanceDemo, cancelOrder, workersIn } = useLocal();
   const { setProId, setCategory } = useBooking();
   const order = orderById(route.params.orderId);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [error, setError] = useState('');
 
   // "Fechar" leva para a aba de pedidos; o pedido continua salvo lá.
   useLayoutEffect(() => {
@@ -20,7 +24,7 @@ export default function TrackingScreen({ navigation, route }: ScreenProps<'Track
           accessibilityRole="button"
           hitSlop={10}
           onPress={() => navigation.popTo('Home', { tab: 'orders' })}
-          style={{ paddingHorizontal: 4, minHeight: 44, justifyContent: 'center' }}
+          style={{ paddingHorizontal: Platform.OS === 'web' ? 20 : 4, minHeight: 44, justifyContent: 'center' }}
         >
           <Text style={{ fontFamily: fonts.bold, fontSize: 16, color: colors.ink }}>Fechar</Text>
         </Pressable>
@@ -32,27 +36,70 @@ export default function TrackingScreen({ navigation, route }: ScreenProps<'Track
     return (
       <View style={{ flex: 1, padding: 20, gap: 12, backgroundColor: colors.concrete }}>
         <Text style={text.title}>Pedido não encontrado</Text>
-        <Text style={text.body}>Ele pode ter sido apagado deste aparelho.</Text>
+        <Text style={text.body}>Ele pode ter sido cancelado ou apagado deste aparelho.</Text>
       </View>
     );
   }
 
-  const pro = proById(order.proId);
+  const orderId = order.id;
+  const pro = proById(order.proId ?? '');
+  const proName = order.proName;
+  const first = proName?.split(' ')[0] ?? '';
   const step = order.step;
   const done = step >= trackingSteps.length;
   const review = order.reviewId ? reviewById(order.reviewId) : undefined;
+  const waiting = isWaiting(order);
+  const real = hasRealWorker(order);
+  const nobodyLeft = waiting && !proName && workersIn(order.category) <= (order.declinedBy?.length ?? 0);
+
+  const title = done
+    ? 'Serviço concluído'
+    : waiting
+      ? proName ? `Esperando ${first} aceitar` : nobodyLeft ? 'Ninguém pôde atender' : 'Esperando alguém aceitar'
+      : real && step === 1 ? `${first} aceitou seu pedido` : 'Pedido confirmado';
+
+  // Com profissional de verdade, a primeira etapa conta se ele já respondeu.
+  const detailOf = (i: number) => {
+    if (i > 0 || !real) return trackingSteps[i].detail;
+    if (!waiting) return `${first} aceitou e vai no horário combinado.`;
+    return proName ? `${first} vê o pedido em "Meu trabalho" e responde por lá.` : 'Quem aceitar primeiro atende. O nome aparece aqui.';
+  };
+
+  async function cancel() {
+    if (!confirmCancel) {
+      setConfirmCancel(true);
+      return;
+    }
+    try {
+      await cancelOrder(orderId);
+      navigation.popTo('Home', { tab: 'orders' });
+    } catch (err) {
+      setConfirmCancel(false);
+      setError(err instanceof OrderError ? err.message : 'Não foi possível cancelar. Tente de novo.');
+    }
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.concrete }}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 20 }}>
+      <ScrollView contentContainerStyle={[{ padding: 20, paddingTop: 8, gap: 20 }, page]}>
         <StepTape step={3} labels={bookingSteps} />
-        <Text style={text.title} accessibilityRole="header">{done ? 'Serviço concluído' : 'Pedido confirmado'}</Text>
+        <Text style={text.title} accessibilityRole="header">{title}</Text>
+
+        {waiting && !!order.declinedBy?.length && (
+          <View style={styles.notice} accessibilityRole="alert">
+            <Text style={text.body}>
+              {nobodyLeft
+                ? `Ninguém de ${order.category} com conta neste aparelho pôde atender. Você pode cancelar e escolher outro profissional da lista.`
+                : `Um profissional não pôde atender. Seu pedido está aberto para os outros de ${order.category}.`}
+            </Text>
+          </View>
+        )}
 
         <View style={[panel.box, styles.pro]}>
-          <Avatar initials={pro?.initials ?? initialsOf(order.proName)} color={pro?.color ?? colors.muted} photo={pro?.photos?.[0]} size={52} />
+          <Avatar initials={pro?.initials ?? (initialsOf(proName ?? '') || '?')} color={pro?.color ?? colors.muted} photo={pro?.photos?.[0]} size={52} />
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={text.strong}>{order.proName}</Text>
-            <Text style={text.muted}>{order.category}</Text>
+            <Text style={text.strong}>{proName ?? 'Pedido aberto'}</Text>
+            <Text style={text.muted}>{order.category}{real && order.price !== null ? `, visita a partir de ${brl(order.price)}` : ''}</Text>
             <View style={styles.when}>
               <Icon path={icons.calendar} size={16} color={colors.muted} />
               <Text style={text.muted}>{order.when}</Text>
@@ -87,12 +134,20 @@ export default function TrackingScreen({ navigation, route }: ScreenProps<'Track
                     <Text style={[styles.title, !reached && { color: colors.muted, fontFamily: fonts.medium }]}>{s.title}</Text>
                     {current && <Badge label="Agora" tone="tape" />}
                   </View>
-                  {(reached || i === step) && <Text style={text.muted}>{s.detail}</Text>}
+                  {(reached || i === step) && <Text style={text.muted}>{detailOf(i)}</Text>}
                 </View>
               </View>
             );
           })}
         </View>
+
+        {!!order.deliveryNote && (
+          <View style={[panel.box, { gap: 6 }]}>
+            <Text style={text.h2}>O que foi feito</Text>
+            <Text style={text.body}>{order.deliveryNote}</Text>
+            <Text style={text.muted}>Escrito por {first}{order.completedAt ? ` em ${fmtDate(order.completedAt)}` : ''}.</Text>
+          </View>
+        )}
 
         {review && (
           <View style={[panel.box, { gap: 6 }]}>
@@ -101,14 +156,19 @@ export default function TrackingScreen({ navigation, route }: ScreenProps<'Track
               <Stars value={review.rating} size={16} />
             </View>
             {!!review.text && <Text style={text.body}>“{review.text}”</Text>}
-            <Text style={text.muted}>Enviada em {fmtDate(review.createdAt)}. Aparece no perfil de {order.proName.split(' ')[0]}.</Text>
+            <Text style={text.muted}>Enviada em {fmtDate(review.createdAt)}. Aparece no perfil de {first}.</Text>
           </View>
         )}
+        {!!error && <Text accessibilityRole="alert" style={[text.strong, { color: colors.danger }]}>{error}</Text>}
       </ScrollView>
       <Footer>
-        {!done && (
-          <Button label="Avançar etapa (demonstração)" variant="secondary" style={{ flex: 1 }} onPress={() => advanceOrder(order.id)} />
+        {!done && !real && (
+          <Button label="Avançar etapa (demonstração)" variant="secondary" style={{ flex: 1 }} onPress={() => advanceDemo(order.id)} />
         )}
+        {waiting && (
+          <Button label={confirmCancel ? 'Confirmar cancelamento' : 'Cancelar pedido'} variant="secondary" style={{ flex: 1 }} onPress={cancel} />
+        )}
+        {!done && real && !waiting && <Text style={[text.muted, { flex: 1, textAlign: 'center' }]}>{first} atualiza cada etapa por aqui.</Text>}
         {done && !review && (
           <Button label="Avaliar o serviço" variant="tape" icon={icons.star} style={{ flex: 1 }} onPress={() => navigation.navigate('Rate', { orderId: order.id })} />
         )}
@@ -128,6 +188,7 @@ const DOT = 30;
 
 const styles = StyleSheet.create({
   pro: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  notice: { backgroundColor: colors.tapeSoft, borderRadius: radius.md, padding: 12 },
   when: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
   row: { flexDirection: 'row', gap: 14 },
   rail: { width: DOT, alignItems: 'center' },

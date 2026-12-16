@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button, Footer, Icon, icons, panel, StepTape, text, useAppWidth } from '../components';
+import { Button, Footer, Icon, icons, panel, StepTape, text, useAppWidth, usePage } from '../components';
 import { bookingSteps, brl, days, firstOpenSlot, slotOpen, times } from '../data';
 import { useBooking } from '../store';
 import { useLocal } from '../local';
-import { colors, fonts, radius } from '../theme';
+import { colors, FORM_WIDTH, fonts, radius } from '../theme';
 import type { ScreenProps } from '../navigation';
 
 export default function ScheduleScreen({ navigation }: ScreenProps<'Schedule'>) {
-  const { pro, category, address, description, day, setDay, time, setTime, reset } = useBooking();
+  const page = usePage(FORM_WIDTH);
+  const { pro, openRequest, category, address, description, day, setDay, time, setTime, reset } = useBooking();
   const { addOrder } = useLocal();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -23,13 +24,14 @@ export default function ScheduleScreen({ navigation }: ScreenProps<'Schedule'>) 
     setError('');
     try {
       const orderId = await addOrder({
-        proId: pro.id,
-        proName: pro.name,
+        proId: openRequest ? null : pro.id,
+        proName: openRequest ? null : pro.name,
+        workerId: openRequest ? undefined : pro.ownerId,
         category,
         description: description.trim(),
         address: address.trim(),
         when: `${days[day].label}, às ${times[time]}`,
-        price: pro.price,
+        price: openRequest ? null : pro.price,
       });
       reset();
       navigation.navigate('Tracking', { orderId });
@@ -46,14 +48,14 @@ export default function ScheduleScreen({ navigation }: ScreenProps<'Schedule'>) 
   };
 
   const summary: { icon: string; text: string }[] = [
-    { icon: icons.tool, text: `${category} com ${pro.name}` },
+    { icon: icons.tool, text: openRequest ? `${category}, com quem aceitar primeiro` : `${category} com ${pro.name}` },
     { icon: icons.calendar, text: valid ? `${days[day].label}, às ${times[time]}` : 'Escolha um horário' },
     { icon: icons.pin, text: address },
   ];
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.concrete }}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, gap: 20 }}>
+      <ScrollView contentContainerStyle={[{ padding: 20, paddingTop: 8, gap: 20 }, page]}>
         <StepTape step={2} labels={bookingSteps} />
         <Text style={text.title} accessibilityRole="header">Quando fica bom para você?</Text>
 
@@ -118,15 +120,19 @@ export default function ScheduleScreen({ navigation }: ScreenProps<'Schedule'>) 
               <Text style={[text.body, { flex: 1 }]}>{s.text}</Text>
             </View>
           ))}
-          <View style={styles.total}>
-            <Text style={text.body}>Visita a partir de</Text>
-            <Text style={styles.totalValue}>{brl(pro.price)}</Text>
-          </View>
+          {openRequest ? (
+            <Text style={text.muted}>O preço da visita é o do profissional que aceitar e aparece no pedido.</Text>
+          ) : (
+            <View style={styles.total}>
+              <Text style={text.body}>Visita a partir de</Text>
+              <Text style={styles.totalValue}>{brl(pro.price)}</Text>
+            </View>
+          )}
         </View>
         {!!error && <Text accessibilityRole="alert" style={[text.strong, { color: colors.danger }]}>{error}</Text>}
       </ScrollView>
       <Footer>
-        <Button label={busy ? 'Confirmando…' : 'Confirmar pedido'} disabled={!valid || busy} style={{ flex: 1 }} onPress={confirm} />
+        <Button label={busy ? 'Confirmando…' : openRequest ? 'Publicar pedido' : 'Confirmar pedido'} disabled={!valid || busy} style={{ flex: 1 }} onPress={confirm} />
       </Footer>
     </View>
   );
